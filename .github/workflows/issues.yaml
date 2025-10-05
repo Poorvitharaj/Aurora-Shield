@@ -1,6 +1,6 @@
 name: Create GitHub Issues from YAML
 
-on:
+'on':
   workflow_dispatch:
     inputs:
       dry_run:
