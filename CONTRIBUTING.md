@@ -115,7 +115,6 @@ When adding new features:
 aurora_shield/
 ├── core/           # Core detection logic
 ├── mitigation/     # Mitigation strategies
-├── ml_analysis/    # ML components
 ├── auto_recovery/  # Recovery mechanisms
 ├── attack_sim/     # Attack simulators
 ├── integrations/   # External integrations

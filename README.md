@@ -5,13 +5,13 @@
 
 > A lightweight, modular DDoS protection framework for cloud applications
 
-Aurora Shield is a comprehensive, open-source DDoS protection framework that combines real-time rule-based anomaly detection with ML-assisted analysis, intelligent mitigation strategies, and automatic recovery mechanisms. Designed for cloud-hosted applications, it provides enterprise-grade protection while remaining lightweight and easy to deploy.
+Aurora Shield is a comprehensive, open-source DDoS protection framework that combines real-time rule-based anomaly detection, intelligent mitigation strategies, and automatic recovery mechanisms. Designed for cloud-hosted applications, it provides enterprise-grade protection while remaining lightweight and easy to deploy.
 
 ## ✨ Features
 
 ### 🔍 **Real-Time Detection**
 - **Rule-Based Anomaly Detection**: Monitors traffic patterns and identifies DDoS attacks in real-time
-- **ML-Assisted Analysis**: Reduces false positives using statistical pattern recognition
+- **Statistical Analysis**: Reduces false positives using pattern recognition
 - **Multi-Layer Protection**: IP reputation tracking, rate limiting, and behavioral analysis
 
 ### 🛡️ **Intelligent Mitigation**
@@ -101,7 +101,6 @@ else:
 Aurora-Shield/
 ├── aurora_shield/           # Main package
 │   ├── core/               # Anomaly detection engine
-│   ├── ml_analysis/        # ML-assisted analysis
 │   ├── mitigation/         # Rate limiting, IP reputation, challenges
 │   ├── auto_recovery/      # Failover and auto-scaling
 │   ├── attack_sim/         # Attack simulation tools

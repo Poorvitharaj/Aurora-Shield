@@ -4,7 +4,6 @@ Main Aurora Shield manager that coordinates all components.
 
 import logging
 from aurora_shield.core.anomaly_detector import AnomalyDetector
-from aurora_shield.ml_analysis.ml_detector import MLDetector
 from aurora_shield.mitigation.rate_limiter import RateLimiter
 from aurora_shield.mitigation.ip_reputation import IPReputation
 from aurora_shield.mitigation.challenge_response import ChallengeResponse
@@ -32,7 +31,6 @@ class AuroraShieldManager:
         logger.info("Initializing Aurora Shield components...")
         
         self.anomaly_detector = AnomalyDetector(self.config.get('anomaly_detector'))
-        self.ml_detector = MLDetector(self.config.get('ml_detector'))
         self.rate_limiter = RateLimiter(self.config.get('rate_limiter'))
         self.ip_reputation = IPReputation(self.config.get('ip_reputation'))
         self.challenge_response = ChallengeResponse(self.config.get('challenge_response'))
@@ -83,30 +81,21 @@ class AuroraShieldManager:
                 'layer': 'rate_limiter'
             }
         
-        # Layer 3: Anomaly Detection
+        # Layer 3: Anomaly Detection (Rule-Based)
         anomaly_check = self.anomaly_detector.check_request(ip_address)
         if not anomaly_check['allowed']:
-            # Use ML to check for false positive
-            features = self.ml_detector.extract_features(request_data)
-            ml_analysis = self.ml_detector.analyze_pattern(features)
-            
-            if ml_analysis['is_likely_legitimate']:
-                logger.info(f"ML override: {ip_address} likely legitimate despite anomaly")
-                self.ip_reputation.record_good_behavior(ip_address)
-            else:
-                self.elk_integration.log_attack({
-                    'ip': ip_address,
-                    'type': 'anomaly_detected',
-                    'count': anomaly_check.get('count', 0)
-                })
-                self.prometheus_integration.record_attack('anomaly')
-                self.ip_reputation.record_violation(ip_address, 'anomaly', severity=20)
-                return {
-                    'allowed': False,
-                    'reason': 'Anomaly detected',
-                    'layer': 'anomaly_detector',
-                    'ml_score': ml_analysis['legitimacy_score']
-                }
+            self.elk_integration.log_attack({
+                'ip': ip_address,
+                'type': 'anomaly_detected',
+                'count': anomaly_check.get('count', 0)
+            })
+            self.prometheus_integration.record_attack('anomaly')
+            self.ip_reputation.record_violation(ip_address, 'anomaly', severity=20)
+            return {
+                'allowed': False,
+                'reason': 'Anomaly detected',
+                'layer': 'anomaly_detector'
+            }
         
         # All checks passed
         self.prometheus_integration.record_request(200, 0.1)
@@ -188,7 +177,6 @@ class AuroraShieldManager:
             'ip_reputation': self.ip_reputation.get_stats(),
             'challenge_response': self.challenge_response.get_stats(),
             'recovery_manager': self.recovery_manager.get_status(),
-            'ml_detector': self.ml_detector.get_model_stats(),
             'elk_integration': self.elk_integration.get_stats(),
             'prometheus_integration': self.prometheus_integration.get_stats(),
             'threats_blocked': self.anomaly_detector.get_statistics()['blocked_ips'],

@@ -7,9 +7,6 @@ DEFAULT_CONFIG = {
         'request_window': 60,  # seconds
         'rate_threshold': 100,  # requests per window
     },
-    'ml_detector': {
-        'fp_threshold': 0.7,  # False positive threshold
-    },
     'rate_limiter': {
         'rate': 10,  # tokens per second
         'burst': 20,  # max tokens

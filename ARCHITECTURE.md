@@ -48,12 +48,7 @@ Aurora Shield is a modular DDoS protection framework built with a layered archit
 - Tracks request rates per IP address
 - Configurable thresholds and time windows
 - Automatic IP blocking for violators
-
-**ML Detector** (`aurora_shield/ml_analysis/ml_detector.py`)
-- Feature extraction from request patterns
 - Statistical analysis to reduce false positives
-- Pattern recognition for legitimate vs malicious traffic
-- Feedback learning capability
 
 ### 2. Mitigation Layer
 

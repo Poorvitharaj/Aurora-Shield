@@ -287,9 +287,6 @@ config = {
 config = {
     'anomaly_detector': {
         'rate_threshold': 200  # More lenient
-    },
-    'ml_detector': {
-        'fp_threshold': 0.5   # Lower = fewer false positives
     }
 }
 ```
@@ -302,7 +299,7 @@ config = {
 ```bash
 pip install -r requirements.txt
 # or
-pip install Flask numpy boto3
+pip install Flask boto3
 ```
 
 ## Next Steps
