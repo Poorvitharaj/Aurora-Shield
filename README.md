@@ -1,11 +1,25 @@
-# 🛡️ Aurora Shield
+# 🛡️ Aurora Shield - INFOTHON 5.0
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+**Real-World DDoS Protection Framework with Docker Simulation**
 
-> A lightweight, modular DDoS protection framework for cloud applications
+Aurora Shield demonstrates enterprise-level DDoS protection through complete Docker environment simulation. Built for INFOTHON 5.0, it replicates production deployment patterns locally without cloud costs.
 
-Aurora Shield is a comprehensive, open-source DDoS protection framework that combines real-time rule-based anomaly detection, intelligent mitigation strategies, and automatic recovery mechanisms. Designed for cloud-hosted applications, it provides enterprise-grade protection while remaining lightweight and easy to deploy.
+## 🌍 Real-World Simulation
+
+### 🏢 Production Architecture Replicated
+```
+[Internet] → [Load Balancer] → [Aurora Shield] → [Protected App]
+              ↓                 ↓                ↓
+         [Monitoring] → [Analytics] → [Auto-Recovery]
+```
+
+### 🐳 Local Docker Environment
+- **Aurora Shield Gateway** (Port 8080) - Main protection engine
+- **Protected Web App** (Port 80) - Application being secured  
+- **Load Balancer** (Port 8090) - Traffic distribution
+- **ELK Stack** (Ports 9200, 5601) - Log analysis
+- **Grafana/Prometheus** (Ports 3000, 9090) - Metrics monitoring
+- **Attack Simulator** - Realistic threat testing
 
 ## ✨ Features
 
@@ -42,12 +56,62 @@ Aurora Shield is a comprehensive, open-source DDoS protection framework that com
 - **Multi-Cloud Ready**: Designed for AWS, Azure, GCP
 - **Containerized**: Docker-ready for easy deployment
 
-## 🚀 Quick Start
+## 🚀 Quick Docker Demo
 
-### Installation
+### Prerequisites
+- Docker Desktop installed
+- 8GB+ RAM available  
+- Ports 80, 3000, 5601, 8080, 8090, 9090, 9200 free
 
+### Start Complete Environment
 ```bash
-# Clone the repository
+# Clone repository
+git clone https://github.com/Anorak001/Aurora-Shield.git
+cd Aurora-Shield
+
+# Start all services (one command!)
+docker-compose up -d
+
+# Access dashboard
+open http://localhost:8080
+# Login: admin/admin123
+```
+
+### Run Attack Simulation
+```bash
+# Automated attack simulation
+docker-compose run --rm attack-simulator
+
+# Or use dashboard buttons for manual testing
+```
+
+## 🎯 Architecture Components
+
+```
+aurora_shield/
+├── core/           # Detection algorithms
+├── mitigation/     # Protection mechanisms  
+├── auto_recovery/  # Self-healing logic
+├── dashboard/      # Web interface
+├── gateway/        # Edge protection
+└── integrations/   # ELK/Prometheus
+
+docker/
+├── Dockerfile              # Aurora Shield container
+├── docker-compose.yml      # Complete environment
+├── attack_simulator.py     # Threat simulation
+└── monitoring/             # ELK + Grafana configs
+```
+
+## 📊 Access Points
+
+| Service | Purpose | URL | Credentials |
+|---------|---------|-----|-------------|
+| **Aurora Shield** | Main dashboard | http://localhost:8080 | admin/admin123 |
+| **Protected App** | Secured application | http://localhost:80 | - |
+| **Kibana** | Log analysis | http://localhost:5601 | - |  
+| **Grafana** | Metrics visualization | http://localhost:3000 | admin/admin |
+| **Prometheus** | Metrics collection | http://localhost:9090 | - |
 git clone https://github.com/Anorak001/Aurora-Shield.git
 cd Aurora-Shield
 
