@@ -177,6 +177,11 @@
 
         .row {
             margin-bottom: 50px;
+            position: relative;
+        }
+
+        .row:first-child {
+            padding-top: 40px;
         }
 
         .row-title {
@@ -186,27 +191,60 @@
             padding-left: 4px;
         }
 
+        .row-container {
+            position: relative;
+        }
+
         .row-content {
             display: flex;
             gap: 10px;
             overflow-x: auto;
             overflow-y: hidden;
             padding: 10px 4px;
-            scrollbar-width: thin;
-            scrollbar-color: #4d4d4d #141414;
+            scrollbar-width: none;
+            scroll-behavior: smooth;
         }
 
         .row-content::-webkit-scrollbar {
-            height: 8px;
+            display: none;
         }
 
-        .row-content::-webkit-scrollbar-track {
-            background: #141414;
+        .scroll-btn {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 50px;
+            height: 140px;
+            background: rgba(0, 0, 0, 0.7);
+            border: none;
+            color: white;
+            font-size: 2rem;
+            cursor: pointer;
+            z-index: 100;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
         }
 
-        .row-content::-webkit-scrollbar-thumb {
-            background: #4d4d4d;
-            border-radius: 4px;
+        .row:hover .scroll-btn {
+            opacity: 1;
+        }
+
+        .scroll-btn:hover {
+            background: rgba(0, 0, 0, 0.9);
+            transform: translateY(-50%) scale(1.1);
+        }
+
+        .scroll-btn.left {
+            left: 0;
+            border-radius: 0 4px 4px 0;
+        }
+
+        .scroll-btn.right {
+            right: 0;
+            border-radius: 4px 0 0 4px;
         }
 
         .card {
@@ -479,22 +517,54 @@
     <section class="content-section">
         <div class="row">
             <h2 class="row-title">Trending Now</h2>
-            <div class="row-content" id="trending-row"></div>
+            <div class="row-container">
+                <button class="scroll-btn left" onclick="scrollRow('trending-row', -1)">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+                <div class="row-content" id="trending-row"></div>
+                <button class="scroll-btn right" onclick="scrollRow('trending-row', 1)">
+                    <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
         </div>
 
         <div class="row">
             <h2 class="row-title">Popular on Netflix</h2>
-            <div class="row-content" id="popular-row"></div>
+            <div class="row-container">
+                <button class="scroll-btn left" onclick="scrollRow('popular-row', -1)">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+                <div class="row-content" id="popular-row"></div>
+                <button class="scroll-btn right" onclick="scrollRow('popular-row', 1)">
+                    <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
         </div>
 
         <div class="row">
             <h2 class="row-title">Recently Added</h2>
-            <div class="row-content" id="recent-row"></div>
+            <div class="row-container">
+                <button class="scroll-btn left" onclick="scrollRow('recent-row', -1)">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+                <div class="row-content" id="recent-row"></div>
+                <button class="scroll-btn right" onclick="scrollRow('recent-row', 1)">
+                    <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
         </div>
 
         <div class="row">
             <h2 class="row-title">Continue Watching</h2>
-            <div class="row-content" id="continue-row"></div>
+            <div class="row-container">
+                <button class="scroll-btn left" onclick="scrollRow('continue-row', -1)">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+                <div class="row-content" id="continue-row"></div>
+                <button class="scroll-btn right" onclick="scrollRow('continue-row', 1)">
+                    <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
         </div>
     </section>
 
@@ -638,6 +708,16 @@
                 navbar.classList.remove('scrolled');
             }
         });
+
+        // Scroll row function
+        function scrollRow(rowId, direction) {
+            const row = document.getElementById(rowId);
+            const scrollAmount = 800; // Adjust scroll distance
+            row.scrollBy({
+                left: direction * scrollAmount,
+                behavior: 'smooth'
+            });
+        }
 
         // Toggle Analytics Dashboard
         function toggleAnalytics() {
