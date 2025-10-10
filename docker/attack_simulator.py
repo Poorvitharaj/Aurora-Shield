@@ -14,15 +14,16 @@ from concurrent.futures import ThreadPoolExecutor
 
 class AttackSimulator:
     def __init__(self):
-        self.target_host = os.getenv('TARGET_HOST', 'aurora-shield')
-        self.target_port = os.getenv('TARGET_PORT', '8080')
+        # Target the load balancer instead of Aurora Shield directly
+        self.target_host = os.getenv('TARGET_HOST', 'load-balancer')
+        self.target_port = os.getenv('TARGET_PORT', '8090')
         self.base_url = f"http://{self.target_host}:{self.target_port}"
         
     def simulate_normal_traffic(self, duration=60):
         """Simulate normal user traffic"""
         print(f"🌐 Starting normal traffic simulation for {duration} seconds...")
         
-        endpoints = ['/api/dashboard/stats', '/health', '/']
+        endpoints = ['/', '/health']
         user_agents = [
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
             'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
@@ -80,7 +81,8 @@ class AttackSimulator:
     async def http_flood_request(self, session):
         """Single HTTP flood request"""
         try:
-            async with session.get(f"{self.base_url}/api/dashboard/stats", 
+            # Target the protected app through Aurora Shield
+            async with session.get(f"{self.base_url}/", 
                                  timeout=aiohttp.ClientTimeout(total=2)) as response:
                 await response.text()
         except:
@@ -145,7 +147,7 @@ class AttackSimulator:
             
             while time.time() - start_time < duration:
                 try:
-                    response = requests.get(f"{self.base_url}/api/dashboard/stats", 
+                    response = requests.get(f"{self.base_url}/", 
                                           headers=headers, timeout=3)
                     bot_requests += 1
                     time.sleep(random.uniform(0.1, 0.5))
@@ -210,7 +212,8 @@ if __name__ == "__main__":
     print("⏳ Waiting for Aurora Shield to be ready...")
     for attempt in range(30):
         try:
-            response = requests.get(f"{simulator.base_url}/api/dashboard/stats", timeout=5)
+            # Check if the load balancer is responding
+            response = requests.get(f"{simulator.base_url}/health", timeout=5)
             if response.status_code == 200:
                 print("✅ Aurora Shield is ready!")
                 break

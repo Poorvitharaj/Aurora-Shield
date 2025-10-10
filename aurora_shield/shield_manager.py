@@ -3,6 +3,7 @@ Main Aurora Shield manager that coordinates all components.
 """
 
 import logging
+import time
 from aurora_shield.core.anomaly_detector import AnomalyDetector
 from aurora_shield.mitigation.rate_limiter import RateLimiter
 from aurora_shield.mitigation.ip_reputation import IPReputation
@@ -39,6 +40,11 @@ class AuroraShieldManager:
         self.elk_integration = ELKIntegration(self.config.get('elk'))
         self.prometheus_integration = PrometheusIntegration(self.config.get('prometheus'))
         
+        # Request tracking
+        self.total_requests = 0
+        self.blocked_requests = 0
+        self.start_time = time.time()
+        
         logger.info("Aurora Shield initialized successfully")
     
     def process_request(self, request_data):
@@ -51,11 +57,13 @@ class AuroraShieldManager:
         Returns:
             dict: Decision with allowed status and details
         """
+        self.total_requests += 1
         ip_address = request_data.get('ip')
         
         # Layer 1: IP Reputation Check
         reputation = self.ip_reputation.get_reputation(ip_address)
         if not reputation['allowed']:
+            self.blocked_requests += 1
             self.elk_integration.log_event('request_blocked', {
                 'ip': ip_address,
                 'reason': 'ip_reputation',
@@ -70,6 +78,7 @@ class AuroraShieldManager:
         # Layer 2: Rate Limiting
         rate_check = self.rate_limiter.allow_request(ip_address)
         if not rate_check['allowed']:
+            self.blocked_requests += 1
             self.elk_integration.log_event('request_blocked', {
                 'ip': ip_address,
                 'reason': 'rate_limit'
@@ -84,6 +93,7 @@ class AuroraShieldManager:
         # Layer 3: Anomaly Detection (Rule-Based)
         anomaly_check = self.anomaly_detector.check_request(ip_address)
         if not anomaly_check['allowed']:
+            self.blocked_requests += 1
             self.elk_integration.log_attack({
                 'ip': ip_address,
                 'type': 'anomaly_detected',
@@ -179,8 +189,10 @@ class AuroraShieldManager:
             'recovery_manager': self.recovery_manager.get_status(),
             'elk_integration': self.elk_integration.get_stats(),
             'prometheus_integration': self.prometheus_integration.get_stats(),
-            'threats_blocked': self.anomaly_detector.get_statistics()['blocked_ips'],
-            'monitored_ips': self.anomaly_detector.get_statistics()['monitored_ips']
+            'threats_blocked': self.blocked_requests,
+            'total_requests': self.total_requests,
+            'monitored_ips': self.anomaly_detector.get_statistics()['monitored_ips'],
+            'uptime': time.time() - self.start_time
         }
     
     def reset_all(self):
@@ -190,4 +202,7 @@ class AuroraShieldManager:
         self.rate_limiter.buckets.clear()
         self.ip_reputation.reputation_scores.clear()
         self.ip_reputation.blocked_ips.clear()
+        self.total_requests = 0
+        self.blocked_requests = 0
+        self.start_time = time.time()
         logger.info("Reset complete")

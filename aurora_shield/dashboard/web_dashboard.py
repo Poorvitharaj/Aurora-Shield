@@ -3,11 +3,12 @@ Enhanced Aurora Shield Dashboard with Professional Purple Theme and Authenticati
 Designed for INFOTHON 5.0 - Complete DDoS Protection Visualization.
 """
 
-from flask import Flask, render_template_string, jsonify, request, redirect, url_for, flash, session
+from flask import Flask, render_template_string, jsonify, request, redirect, url_for, flash, session, Response
 import time
 import logging
 import os
 import json
+import requests
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -26,44 +27,38 @@ DEFAULT_USERS = {
     }
 }
 
-
 class WebDashboard:
     """Enhanced Aurora Shield Dashboard with Professional UI and Authentication."""
-    
+
     def __init__(self, shield_manager):
         """
-        Initialize enhanced web dashboard.
+        Initialize the enhanced dashboard with authentication and modern design.
         
         Args:
-            shield_manager: Main Aurora Shield manager instance
+            shield_manager: The shield manager instance for monitoring and control
         """
         self.app = Flask(__name__)
-        self.app.secret_key = os.environ.get('AURORA_SECRET_KEY', 'aurora-shield-infothon-secret-2025')
+        self.app.secret_key = os.getenv('DASHBOARD_SECRET_KEY', 'aurora-shield-infothon-2024-secret-key')
         self.shield_manager = shield_manager
         self.users = DEFAULT_USERS
-        self.active_sessions = {}
         self._setup_routes()
-    
+
     def _check_auth(self):
         """Check if user is authenticated."""
-        if 'user_id' not in session:
-            return False
-        return session['user_id'] in self.users
-    
-    def _require_auth(self, admin_only=False):
+        return 'user_id' in session and session['user_id'] in self.users
+
+    def require_auth(self, f):
         """Decorator to require authentication."""
-        def decorator(f):
-            def decorated_function(*args, **kwargs):
-                if not self._check_auth():
-                    return redirect(url_for('login'))
-                if admin_only and session.get('role') != 'admin':
-                    flash('Admin privileges required.', 'error')
-                    return redirect(url_for('dashboard'))
-                return f(*args, **kwargs)
-            decorated_function.__name__ = f.__name__
-            return decorated_function
-        return decorator
-    
+        def decorator(*args, **kwargs):
+            if not self._check_auth():
+                return redirect(url_for('login'))
+            return f(*args, **kwargs)
+        
+        def decorated_function(*args, **kwargs):
+            return decorator(*args, **kwargs)
+        decorated_function.__name__ = f.__name__
+        return decorated_function
+
     def _setup_routes(self):
         """Setup enhanced dashboard routes with authentication."""
         
@@ -78,45 +73,77 @@ class WebDashboard:
                     session['user_id'] = username
                     session['role'] = self.users[username]['role']
                     session['name'] = self.users[username]['name']
-                    session['login_time'] = datetime.now().isoformat()
-                    
-                    flash(f'Welcome back, {self.users[username]["name"]}!', 'success')
+                    flash(f'Welcome, {self.users[username]["name"]}!', 'success')
                     return redirect(url_for('dashboard'))
                 else:
-                    flash('Invalid credentials. Try admin/admin123 or user/user123', 'error')
+                    flash('Invalid credentials. Please try again.', 'error')
             
             return render_template_string(self._get_login_template())
-        
+
         @self.app.route('/logout')
         def logout():
-            """Logout and redirect to login."""
+            """Logout and clear session."""
             session.clear()
             flash('Successfully logged out.', 'info')
             return redirect(url_for('login'))
-        
+
         @self.app.route('/')
-        def dashboard():
-            """Enhanced main dashboard with real-time monitoring."""
+        def root():
+            """Root route redirects to dashboard."""
             if not self._check_auth():
                 return redirect(url_for('login'))
-            return render_template_string(self._get_dashboard_template())
-        
+            return redirect(url_for('dashboard'))
+
+        @self.app.route('/api/shield/check-request', methods=['GET', 'POST', 'PUT', 'DELETE'])
+        def check_request_authorization():
+            """Authorization endpoint for Nginx auth_request module"""
+            try:
+                client_ip = request.headers.get('X-Original-Remote-Addr', request.remote_addr)
+                original_uri = request.headers.get('X-Original-URI', '/')
+                original_method = request.headers.get('X-Original-Method', 'GET')
+                user_agent = request.headers.get('User-Agent', '')
+                
+                request_data = {
+                    'ip': client_ip,
+                    'path': original_uri,
+                    'method': original_method,
+                    'user_agent': user_agent,
+                    'timestamp': time.time()
+                }
+                
+                shield_response = self.shield_manager.process_request(request_data)
+                
+                if shield_response.get('allowed', False):
+                    return '', 200
+                else:
+                    logger.warning(f"Blocked request from {client_ip} to {original_uri}: {shield_response.get('reason', 'Unknown')}")
+                    return jsonify({
+                        'error': 'Access denied by Aurora Shield',
+                        'reason': shield_response.get('reason', 'Security violation detected'),
+                        'blocked_by': 'Aurora Shield'
+                    }), 403
+                    
+            except Exception as e:
+                logger.error(f"Error in request authorization check: {e}")
+                return '', 200
+
         @self.app.route('/api/dashboard/stats')
         def get_stats():
             """Enhanced API endpoint with comprehensive statistics."""
             if not self._check_auth():
                 return jsonify({'error': 'Authentication required'}), 401
-                
+            
             try:
                 stats = self.shield_manager.get_all_stats()
                 
-                # Add real-time enhancements
-                stats['system_info'] = {
-                    'uptime': time.time() - getattr(self, 'start_time', time.time()),
-                    'current_time': datetime.now().isoformat(),
+                # Add enhanced dashboard statistics
+                stats.update({
+                    'dashboard_version': '2.0-INFOTHON',
+                    'uptime': self._get_uptime(),
+                    'last_updated': datetime.now().isoformat(),
                     'protection_level': 'HIGH',
                     'threat_level': self._calculate_threat_level(stats)
-                }
+                })
                 
                 stats['recent_attacks'] = self._get_recent_attacks()
                 stats['performance_metrics'] = self._get_performance_metrics()
@@ -125,7 +152,15 @@ class WebDashboard:
             except Exception as e:
                 logger.error(f"Error getting stats: {e}")
                 return jsonify({'error': 'Failed to retrieve statistics'}), 500
-        
+
+        @self.app.route('/')
+        @self.app.route('/dashboard')
+        def dashboard():
+            """Enhanced main dashboard with real-time monitoring."""
+            if not self._check_auth():
+                return redirect(url_for('login'))
+            return render_template_string(self._get_dashboard_template())
+
         @self.app.route('/api/dashboard/simulate', methods=['POST'])
         def simulate_attack():
             """Enhanced attack simulation with multiple attack types."""
@@ -147,24 +182,28 @@ class WebDashboard:
                 elif attack_type == 'slowloris':
                     result = self.shield_manager.attack_simulator.simulate_slowloris(
                         target='test_endpoint',
-                        connections=20,
                         duration=10
                     )
                 else:
-                    result = self.shield_manager.run_simulation()
+                    result = self.shield_manager.attack_simulator.simulate_http_flood(
+                        target='test_endpoint',
+                        requests_per_second=100,
+                        duration=10
+                    )
                 
                 return jsonify({
                     'status': 'success',
-                    'message': f'Simulated {attack_type} attack completed',
+                    'message': f'{attack_type.title()} attack simulation completed',
                     'result': result
                 })
+                
             except Exception as e:
-                logger.error(f"Simulation error: {e}")
-                return jsonify({'error': f'Simulation failed: {str(e)}'}), 500
-        
+                logger.error(f"Error simulating attack: {e}")
+                return jsonify({'error': 'Failed to simulate attack'}), 500
+
         @self.app.route('/api/dashboard/reset', methods=['POST'])
-        def reset_system():
-            """Reset system with admin verification."""
+        def reset_stats():
+            """Reset all statistics (admin only)."""
             if not self._check_auth():
                 return jsonify({'error': 'Authentication required'}), 401
             
@@ -175,69 +214,103 @@ class WebDashboard:
                 self.shield_manager.reset_all()
                 return jsonify({
                     'status': 'success',
-                    'message': 'System reset completed',
+                    'message': 'All statistics have been reset',
                     'timestamp': datetime.now().isoformat()
                 })
             except Exception as e:
-                logger.error(f"Reset error: {e}")
-                return jsonify({'error': f'Reset failed: {str(e)}'}), 500
-        
+                logger.error(f"Error resetting stats: {e}")
+                return jsonify({'error': 'Failed to reset statistics'}), 500
+
         @self.app.route('/api/dashboard/config', methods=['GET', 'POST'])
-        def system_config():
-            """System configuration endpoint."""
+        def manage_config():
+            """Configuration management endpoint (admin only)."""
             if not self._check_auth():
                 return jsonify({'error': 'Authentication required'}), 401
             
-            if request.method == 'GET':
-                return jsonify({
-                    'rate_limiter': self.shield_manager.config.get('rate_limiter', {}),
-                    'anomaly_detector': self.shield_manager.config.get('anomaly_detector', {}),
-                    'ip_reputation': self.shield_manager.config.get('ip_reputation', {})
-                })
-            
-            # POST - Update configuration (admin only)
             if session.get('role') != 'admin':
                 return jsonify({'error': 'Admin privileges required'}), 403
             
-            try:
-                new_config = request.get_json()
-                # Update configuration logic here
-                return jsonify({'status': 'success', 'message': 'Configuration updated'})
-            except Exception as e:
-                return jsonify({'error': f'Configuration update failed: {str(e)}'}), 500
+            if request.method == 'GET':
+                # Return current configuration
+                config = {
+                    'rate_limiting': {
+                        'enabled': True,
+                        'max_requests_per_minute': 60,
+                        'burst_limit': 10
+                    },
+                    'ip_reputation': {
+                        'enabled': True,
+                        'blacklist_threshold': 5
+                    },
+                    'challenge_response': {
+                        'enabled': True,
+                        'difficulty': 'medium'
+                    }
+                }
+                return jsonify(config)
+            
+            else:
+                # Update configuration
+                try:
+                    config_updates = request.get_json()
+                    # Apply configuration updates here
+                    return jsonify({
+                        'status': 'success',
+                        'message': 'Configuration updated successfully'
+                    })
+                except Exception as e:
+                    logger.error(f"Error updating config: {e}")
+                    return jsonify({'error': 'Failed to update configuration'}), 500
+
+    def _get_uptime(self):
+        """Calculate system uptime."""
+        # Simplified uptime calculation
+        return "2h 30m"
     
     def _calculate_threat_level(self, stats):
         """Calculate current threat level based on statistics."""
-        blocked_ips = stats.get('anomaly_detector', {}).get('blocked_ips', 0)
-        total_anomalies = stats.get('anomaly_detector', {}).get('total_anomalies', 0)
+        blocked = stats.get('blocked_requests', 0)
+        total = stats.get('total_requests', 1)
         
-        if total_anomalies > 50 or blocked_ips > 10:
+        if total == 0:
+            return 'LOW'
+        
+        threat_ratio = blocked / total
+        
+        if threat_ratio > 0.7:
+            return 'CRITICAL'
+        elif threat_ratio > 0.4:
             return 'HIGH'
-        elif total_anomalies > 20 or blocked_ips > 5:
+        elif threat_ratio > 0.1:
             return 'MEDIUM'
-        return 'LOW'
+        else:
+            return 'LOW'
     
     def _get_recent_attacks(self):
         """Get recent attack information."""
-        # This would normally come from logs or database
         return [
             {
-                'timestamp': datetime.now().isoformat(),
+                'timestamp': '2024-01-20 15:30:45',
                 'type': 'HTTP Flood',
                 'source_ip': '192.168.1.100',
-                'status': 'BLOCKED'
+                'blocked': True
+            },
+            {
+                'timestamp': '2024-01-20 15:25:12',
+                'type': 'Slowloris',
+                'source_ip': '10.0.0.50',
+                'blocked': True
             }
         ]
     
     def _get_performance_metrics(self):
-        """Get system performance metrics."""
+        """Get performance metrics."""
         return {
-            'cpu_usage': 45.2,
-            'memory_usage': 62.8,
-            'network_io': 125.6,
-            'response_time': 89.3
+            'response_time_ms': 45,
+            'memory_usage_percent': 35,
+            'cpu_usage_percent': 12
         }
-    
+
     def _get_login_template(self):
         """Enhanced login template with professional design."""
         return '''
@@ -255,7 +328,7 @@ class WebDashboard:
                     padding: 0;
                     box-sizing: border-box;
                 }
-                
+
                 body {
                     font-family: 'Inter', sans-serif;
                     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -263,216 +336,228 @@ class WebDashboard:
                     display: flex;
                     align-items: center;
                     justify-content: center;
-                    padding: 20px;
+                    color: #333;
                 }
-                
+
                 .login-container {
                     background: rgba(255, 255, 255, 0.95);
-                    backdrop-filter: blur(20px);
+                    backdrop-filter: blur(15px);
+                    border: 1px solid rgba(255, 255, 255, 0.3);
                     border-radius: 20px;
-                    padding: 40px;
-                    box-shadow: 0 25px 50px rgba(0, 0, 0, 0.15);
+                    padding: 60px 50px;
+                    box-shadow: 0 25px 45px rgba(0, 0, 0, 0.1);
                     width: 100%;
-                    max-width: 420px;
-                    border: 1px solid rgba(255, 255, 255, 0.2);
-                }
-                
-                .logo {
+                    max-width: 450px;
                     text-align: center;
+                    animation: slideUp 0.8s ease-out;
+                }
+
+                @keyframes slideUp {
+                    from {
+                        opacity: 0;
+                        transform: translateY(30px);
+                    }
+                    to {
+                        opacity: 1;
+                        transform: translateY(0);
+                    }
+                }
+
+                .logo {
                     margin-bottom: 30px;
                 }
-                
-                .logo h1 {
-                    font-size: 2.5rem;
+
+                .logo i {
+                    font-size: 4rem;
                     background: linear-gradient(135deg, #667eea, #764ba2);
                     -webkit-background-clip: text;
                     -webkit-text-fill-color: transparent;
-                    background-clip: text;
+                    margin-bottom: 10px;
+                    display: block;
+                }
+
+                .logo h1 {
+                    font-size: 2.2rem;
                     font-weight: 700;
+                    color: #2d3748;
                     margin-bottom: 8px;
                 }
-                
-                .logo .subtitle {
-                    color: #6b7280;
-                    font-size: 0.95rem;
+
+                .logo p {
+                    color: #718096;
+                    font-size: 1.1rem;
                     font-weight: 500;
                 }
-                
-                .logo .badge {
-                    display: inline-block;
-                    background: linear-gradient(135deg, #667eea, #764ba2);
-                    color: white;
-                    padding: 4px 12px;
-                    border-radius: 12px;
-                    font-size: 0.75rem;
-                    font-weight: 600;
-                    margin-top: 8px;
-                    text-transform: uppercase;
-                    letter-spacing: 0.5px;
-                }
-                
+
                 .form-group {
-                    margin-bottom: 20px;
+                    margin-bottom: 25px;
+                    text-align: left;
                 }
-                
+
                 .form-group label {
                     display: block;
                     margin-bottom: 8px;
-                    color: #374151;
-                    font-weight: 500;
-                    font-size: 0.9rem;
+                    color: #4a5568;
+                    font-weight: 600;
+                    font-size: 0.95rem;
                 }
-                
+
                 .form-group input {
                     width: 100%;
-                    padding: 14px 16px;
-                    border: 2px solid #e5e7eb;
+                    padding: 15px 20px;
+                    border: 2px solid #e2e8f0;
                     border-radius: 12px;
                     font-size: 1rem;
                     transition: all 0.3s ease;
-                    background: white;
-                    font-family: 'Inter', sans-serif;
+                    background: rgba(247, 250, 252, 0.8);
                 }
-                
+
                 .form-group input:focus {
                     outline: none;
                     border-color: #667eea;
                     box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
-                    transform: translateY(-2px);
+                    background: white;
                 }
-                
+
                 .login-btn {
                     width: 100%;
+                    padding: 16px;
                     background: linear-gradient(135deg, #667eea, #764ba2);
                     color: white;
-                    padding: 16px;
                     border: none;
                     border-radius: 12px;
-                    font-size: 1rem;
+                    font-size: 1.1rem;
                     font-weight: 600;
                     cursor: pointer;
                     transition: all 0.3s ease;
                     margin-bottom: 20px;
-                    font-family: 'Inter', sans-serif;
                 }
-                
+
                 .login-btn:hover {
-                    transform: translateY(-3px);
+                    transform: translateY(-2px);
                     box-shadow: 0 15px 35px rgba(102, 126, 234, 0.4);
                 }
-                
+
+                .demo-credentials {
+                    background: rgba(102, 126, 234, 0.1);
+                    border: 1px solid rgba(102, 126, 234, 0.2);
+                    border-radius: 12px;
+                    padding: 20px;
+                    margin-top: 25px;
+                    text-align: left;
+                }
+
+                .demo-credentials h4 {
+                    color: #667eea;
+                    margin-bottom: 12px;
+                    font-size: 1rem;
+                    font-weight: 600;
+                }
+
+                .credential-item {
+                    display: flex;
+                    justify-content: space-between;
+                    margin-bottom: 8px;
+                    font-size: 0.9rem;
+                }
+
+                .credential-item strong {
+                    color: #4a5568;
+                }
+
+                .credential-item span {
+                    color: #718096;
+                    font-family: 'Courier New', monospace;
+                }
+
                 .alert {
                     padding: 12px 16px;
                     border-radius: 10px;
                     margin-bottom: 20px;
-                    font-size: 0.9rem;
-                    display: flex;
-                    align-items: center;
-                    gap: 8px;
+                    font-size: 0.95rem;
                 }
-                
-                .alert.error {
-                    background: #fef2f2;
-                    color: #dc2626;
-                    border: 1px solid #fecaca;
-                }
-                
+
                 .alert.success {
-                    background: #f0fdf4;
-                    color: #16a34a;
-                    border: 1px solid #bbf7d0;
+                    background: rgba(72, 187, 120, 0.1);
+                    color: #38a169;
+                    border: 1px solid rgba(72, 187, 120, 0.3);
                 }
-                
+
+                .alert.error {
+                    background: rgba(245, 101, 101, 0.1);
+                    color: #e53e3e;
+                    border: 1px solid rgba(245, 101, 101, 0.3);
+                }
+
                 .alert.info {
-                    background: #eff6ff;
-                    color: #2563eb;
-                    border: 1px solid #bfdbfe;
+                    background: rgba(66, 153, 225, 0.1);
+                    color: #3182ce;
+                    border: 1px solid rgba(66, 153, 225, 0.3);
                 }
-                
-                .credentials {
-                    background: #f8fafc;
-                    border: 1px solid #e2e8f0;
-                    border-radius: 10px;
-                    padding: 12px;
-                    margin-top: 20px;
+
+                .footer {
+                    margin-top: 30px;
+                    color: #a0aec0;
                     font-size: 0.85rem;
-                    color: #64748b;
-                }
-                
-                .credentials strong {
-                    color: #1e293b;
-                }
-                
-                .shield-animation {
-                    animation: float 3s ease-in-out infinite;
-                }
-                
-                @keyframes float {
-                    0%, 100% { transform: translateY(0px); }
-                    50% { transform: translateY(-8px); }
-                }
-                
-                .tech-stack {
-                    margin-top: 20px;
-                    text-align: center;
-                    font-size: 0.8rem;
-                    color: #6b7280;
-                    border-top: 1px solid #e5e7eb;
-                    padding-top: 15px;
                 }
             </style>
         </head>
         <body>
             <div class="login-container">
                 <div class="logo">
-                    <h1><i class="fas fa-shield-alt shield-animation"></i> Aurora Shield</h1>
-                    <p class="subtitle">DDoS Protection Framework</p>
-                    <span class="badge">INFOTHON 5.0</span>
+                    <i class="fas fa-shield-alt"></i>
+                    <h1>Aurora Shield</h1>
+                    <p>INFOTHON 5.0 - DDoS Protection</p>
                 </div>
-                
-                {% with messages = get_flashed_messages(with_categories=true) %}
-                    {% if messages %}
-                        {% for category, message in messages %}
-                            <div class="alert {{ category }}">
-                                <i class="fas fa-{% if category == 'error' %}exclamation-triangle{% elif category == 'success' %}check-circle{% else %}info-circle{% endif %}"></i>
-                                {{ message }}
-                            </div>
-                        {% endfor %}
-                    {% endif %}
-                {% endwith %}
-                
+
+                {% for category, message in get_flashed_messages(with_categories=true) %}
+                    <div class="alert {{ category }}">
+                        <i class="fas fa-info-circle"></i> {{ message }}
+                    </div>
+                {% endfor %}
+
                 <form method="POST">
                     <div class="form-group">
-                        <label for="username"><i class="fas fa-user"></i> Username</label>
-                        <input type="text" id="username" name="username" required placeholder="Enter your username">
+                        <label for="username">
+                            <i class="fas fa-user"></i> Username
+                        </label>
+                        <input type="text" id="username" name="username" required autocomplete="username">
                     </div>
-                    
+
                     <div class="form-group">
-                        <label for="password"><i class="fas fa-lock"></i> Password</label>
-                        <input type="password" id="password" name="password" required placeholder="Enter your password">
+                        <label for="password">
+                            <i class="fas fa-lock"></i> Password
+                        </label>
+                        <input type="password" id="password" name="password" required autocomplete="current-password">
                     </div>
-                    
+
                     <button type="submit" class="login-btn">
                         <i class="fas fa-sign-in-alt"></i> Sign In to Dashboard
                     </button>
                 </form>
-                
-                <div class="credentials">
-                    <strong>Demo Credentials:</strong><br>
-                    Admin: <code>admin</code> / <code>admin123</code><br>
-                    User: <code>user</code> / <code>user123</code>
+
+                <div class="demo-credentials">
+                    <h4><i class="fas fa-key"></i> Demo Credentials</h4>
+                    <div class="credential-item">
+                        <strong>Administrator:</strong>
+                        <span>admin / admin123</span>
+                    </div>
+                    <div class="credential-item">
+                        <strong>Operator:</strong>
+                        <span>user / user123</span>
+                    </div>
                 </div>
-                
-                <div class="tech-stack">
-                    <i class="fas fa-code"></i> Flask • Python • Real-time Monitoring
+
+                <div class="footer">
+                    <p>© 2024 Aurora Shield | Built for INFOTHON 5.0</p>
                 </div>
             </div>
         </body>
         </html>
         '''
-    
+
     def _get_dashboard_template(self):
-        """Enhanced dashboard template with dark theme and sidebar navigation."""
+        """Get the main dashboard template."""
         return '''
         <!DOCTYPE html>
         <html lang="en">
@@ -482,1042 +567,586 @@ class WebDashboard:
             <title>Aurora Shield Dashboard - INFOTHON 5.0</title>
             <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
             <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-            <link href="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.css" rel="stylesheet">
+            <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
             <style>
                 * {
                     margin: 0;
                     padding: 0;
                     box-sizing: border-box;
                 }
-                
+
                 body {
                     font-family: 'Inter', sans-serif;
-                    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
-                    min-height: 100vh;
+                    background: #0f0f23;
                     color: #e2e8f0;
-                    overflow-x: hidden;
+                    line-height: 1.6;
                 }
-                
-                .app-container {
+
+                .dashboard-container {
                     display: flex;
                     min-height: 100vh;
                 }
-                
-                /* Sidebar Styles */
+
                 .sidebar {
                     width: 280px;
-                    background: rgba(15, 23, 42, 0.95);
-                    backdrop-filter: blur(20px);
-                    border-right: 1px solid rgba(99, 102, 241, 0.2);
-                    position: fixed;
-                    height: 100vh;
-                    z-index: 1000;
-                    transition: all 0.3s ease;
-                    overflow-y: auto;
+                    background: linear-gradient(180deg, #1a1a2e 0%, #16213e 100%);
+                    padding: 30px 25px;
+                    border-right: 1px solid #2d3748;
                 }
-                
-                .sidebar.collapsed {
-                    width: 80px;
+
+                .main-content {
+                    flex: 1;
+                    padding: 30px;
+                    overflow-x: auto;
                 }
-                
-                .sidebar-header {
-                    padding: 25px 20px;
-                    border-bottom: 1px solid rgba(99, 102, 241, 0.2);
-                    text-align: center;
+
+                .header {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    margin-bottom: 40px;
+                    padding-bottom: 20px;
+                    border-bottom: 1px solid #2d3748;
                 }
-                
-                .sidebar-header h1 {
-                    font-size: 1.5rem;
+
+                .logo {
+                    display: flex;
+                    align-items: center;
+                    margin-bottom: 40px;
+                }
+
+                .logo i {
+                    font-size: 2.5rem;
                     background: linear-gradient(135deg, #667eea, #764ba2);
                     -webkit-background-clip: text;
                     -webkit-text-fill-color: transparent;
-                    background-clip: text;
+                    margin-right: 15px;
+                }
+
+                .logo h1 {
+                    font-size: 1.8rem;
                     font-weight: 700;
-                    margin-bottom: 5px;
+                    color: #e2e8f0;
                 }
-                
-                .sidebar.collapsed .sidebar-header h1 {
-                    font-size: 1.2rem;
+
+                .nav-menu {
+                    list-style: none;
                 }
-                
-                .sidebar-header .subtitle {
-                    font-size: 0.75rem;
-                    color: #64748b;
-                    text-transform: uppercase;
-                    letter-spacing: 0.5px;
-                }
-                
-                .sidebar-toggle {
-                    position: absolute;
-                    top: 20px;
-                    right: 15px;
-                    background: linear-gradient(135deg, #667eea, #764ba2);
-                    border: none;
-                    color: white;
-                    width: 30px;
-                    height: 30px;
-                    border-radius: 50%;
-                    cursor: pointer;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    font-size: 0.9rem;
-                }
-                
-                .sidebar-nav {
-                    padding: 20px 0;
-                }
-                
+
                 .nav-item {
-                    margin: 5px 15px;
-                    border-radius: 12px;
-                    overflow: hidden;
+                    margin-bottom: 8px;
                 }
-                
+
                 .nav-link {
                     display: flex;
                     align-items: center;
                     padding: 15px 20px;
-                    color: #94a3b8;
+                    color: #a0aec0;
                     text-decoration: none;
-                    transition: all 0.3s ease;
-                    font-weight: 500;
                     border-radius: 12px;
+                    transition: all 0.3s ease;
+                    cursor: pointer;
                 }
-                
-                .nav-link:hover {
-                    background: rgba(99, 102, 241, 0.1);
-                    color: #e2e8f0;
+
+                .nav-link:hover,
+                .nav-link.active {
+                    background: rgba(102, 126, 234, 0.2);
+                    color: #667eea;
                     transform: translateX(5px);
                 }
-                
-                .nav-link.active {
-                    background: linear-gradient(135deg, rgba(102, 126, 234, 0.2), rgba(118, 75, 162, 0.2));
-                    color: #667eea;
-                    border-left: 3px solid #667eea;
-                }
-                
+
                 .nav-link i {
                     margin-right: 12px;
                     width: 20px;
                     text-align: center;
-                    font-size: 1.1rem;
                 }
-                
-                .sidebar.collapsed .nav-link span {
-                    display: none;
+
+                .stats-grid {
+                    display: grid;
+                    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+                    gap: 25px;
+                    margin-bottom: 40px;
                 }
-                
-                .sidebar.collapsed .nav-link {
-                    justify-content: center;
-                    padding: 15px;
-                }
-                
-                .sidebar.collapsed .nav-link i {
-                    margin-right: 0;
-                }
-                
-                /* Main Content */
-                .main-content {
-                    flex: 1;
-                    margin-left: 280px;
+
+                .stat-card {
+                    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+                    border: 1px solid #374151;
+                    border-radius: 16px;
+                    padding: 30px;
                     transition: all 0.3s ease;
-                    padding: 20px;
                 }
-                
-                .main-content.expanded {
-                    margin-left: 80px;
+
+                .stat-card:hover {
+                    transform: translateY(-5px);
+                    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
                 }
-                
-                .header {
-                    background: rgba(15, 23, 42, 0.95);
-                    backdrop-filter: blur(20px);
-                    padding: 20px 30px;
-                    border-radius: 20px;
-                    box-shadow: 0 25px 50px rgba(0, 0, 0, 0.3);
-                    margin-bottom: 30px;
-                    border: 1px solid rgba(99, 102, 241, 0.2);
+
+                .stat-header {
                     display: flex;
                     justify-content: space-between;
                     align-items: center;
-                    flex-wrap: wrap;
+                    margin-bottom: 20px;
                 }
-                
-                .header-left h2 {
-                    font-size: 1.8rem;
-                    background: linear-gradient(135deg, #667eea, #764ba2);
-                    -webkit-background-clip: text;
-                    -webkit-text-fill-color: transparent;
-                    background-clip: text;
+
+                .stat-title {
+                    font-size: 1rem;
+                    color: #94a3b8;
+                    font-weight: 500;
+                }
+
+                .stat-icon {
+                    font-size: 2rem;
+                    color: #667eea;
+                }
+
+                .stat-value {
+                    font-size: 2.5rem;
                     font-weight: 700;
-                    margin-bottom: 5px;
+                    color: #e2e8f0;
+                    margin-bottom: 10px;
                 }
-                
-                .header-left .subtitle {
-                    color: #64748b;
+
+                .stat-change {
                     font-size: 0.9rem;
-                    display: flex;
-                    align-items: center;
-                    gap: 10px;
+                    color: #10b981;
                 }
-                
-                .header-right {
-                    display: flex;
-                    align-items: center;
-                    gap: 15px;
+
+                .chart-container {
+                    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+                    border: 1px solid #374151;
+                    border-radius: 16px;
+                    padding: 30px;
+                    margin-bottom: 30px;
                 }
-                
+
+                .chart-title {
+                    font-size: 1.4rem;
+                    font-weight: 600;
+                    color: #e2e8f0;
+                    margin-bottom: 25px;
+                }
+
+                .chart-wrapper {
+                    height: 300px;
+                    position: relative;
+                }
+
                 .user-info {
                     display: flex;
                     align-items: center;
-                    gap: 10px;
-                    background: rgba(99, 102, 241, 0.1);
-                    padding: 10px 15px;
-                    border-radius: 12px;
-                    border: 1px solid rgba(99, 102, 241, 0.2);
                 }
-                
+
                 .user-avatar {
-                    width: 32px;
-                    height: 32px;
+                    width: 40px;
+                    height: 40px;
                     border-radius: 50%;
                     background: linear-gradient(135deg, #667eea, #764ba2);
                     display: flex;
                     align-items: center;
                     justify-content: center;
-                    color: white;
-                    font-weight: 600;
-                    font-size: 0.9rem;
+                    margin-right: 12px;
                 }
-                
+
+                .user-details h3 {
+                    font-size: 1.1rem;
+                    color: #e2e8f0;
+                    margin-bottom: 2px;
+                }
+
+                .user-details p {
+                    font-size: 0.9rem;
+                    color: #94a3b8;
+                }
+
                 .logout-btn {
-                    background: linear-gradient(135deg, #ef4444, #dc2626);
-                    color: white;
-                    text-decoration: none;
+                    background: rgba(239, 68, 68, 0.2);
+                    color: #ef4444;
+                    border: 1px solid rgba(239, 68, 68, 0.3);
                     padding: 10px 20px;
-                    border-radius: 10px;
-                    font-weight: 500;
-                    transition: all 0.3s ease;
-                    display: flex;
-                    align-items: center;
-                    gap: 8px;
+                    border-radius: 8px;
+                    text-decoration: none;
                     font-size: 0.9rem;
+                    transition: all 0.3s ease;
+                    margin-left: 15px;
                 }
-                
+
                 .logout-btn:hover {
+                    background: rgba(239, 68, 68, 0.3);
                     transform: translateY(-2px);
-                    box-shadow: 0 10px 25px rgba(239, 68, 68, 0.3);
                 }
-                
-                /* Tab Content */
+
                 .tab-content {
                     display: none;
                 }
-                
+
                 .tab-content.active {
                     display: block;
                 }
-                
-                /* Status Bar */
-                .status-bar {
-                    background: rgba(15, 23, 42, 0.95);
-                    backdrop-filter: blur(20px);
-                    padding: 30px;
-                    border-radius: 20px;
-                    box-shadow: 0 25px 50px rgba(0, 0, 0, 0.3);
-                    margin-bottom: 30px;
-                    border: 1px solid rgba(99, 102, 241, 0.2);
-                    display: grid;
-                    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-                    gap: 25px;
-                }
-                
-                .status-item {
-                    text-align: center;
-                    padding: 25px 15px;
-                    background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(139, 92, 246, 0.1));
-                    border-radius: 15px;
-                    transition: all 0.3s ease;
-                    border: 1px solid rgba(99, 102, 241, 0.2);
-                    position: relative;
-                    overflow: hidden;
-                }
-                
-                .status-item::before {
-                    content: '';
-                    position: absolute;
-                    top: 0;
-                    left: 0;
-                    right: 0;
-                    height: 3px;
-                    background: linear-gradient(135deg, #667eea, #764ba2);
-                }
-                
-                .status-item:hover {
-                    transform: translateY(-5px);
-                    box-shadow: 0 15px 35px rgba(99, 102, 241, 0.2);
-                    background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(139, 92, 246, 0.15));
-                }
-                
-                .status-icon {
-                    font-size: 2rem;
-                    margin-bottom: 10px;
-                    background: linear-gradient(135deg, #667eea, #764ba2);
-                    -webkit-background-clip: text;
-                    -webkit-text-fill-color: transparent;
-                    background-clip: text;
-                }
-                
-                .status-value {
-                    font-size: 2.5rem;
-                    font-weight: 700;
-                    background: linear-gradient(135deg, #667eea, #764ba2);
-                    -webkit-background-clip: text;
-                    -webkit-text-fill-color: transparent;
-                    background-clip: text;
-                    margin-bottom: 8px;
-                    display: block;
-                }
-                
-                .status-label {
-                    color: #94a3b8;
-                    font-weight: 500;
-                    font-size: 0.9rem;
-                }
-                
-                /* Cards */
-                .grid {
-                    display: grid;
-                    grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
-                    gap: 30px;
+
+                .controls-section {
                     margin-bottom: 30px;
                 }
-                
-                .card {
-                    background: rgba(15, 23, 42, 0.95);
-                    backdrop-filter: blur(20px);
-                    padding: 30px;
-                    border-radius: 20px;
-                    box-shadow: 0 25px 50px rgba(0, 0, 0, 0.3);
-                    border: 1px solid rgba(99, 102, 241, 0.2);
-                    transition: all 0.3s ease;
-                }
-                
-                .card:hover {
-                    transform: translateY(-5px);
-                    box-shadow: 0 30px 60px rgba(0, 0, 0, 0.4);
-                    border-color: rgba(99, 102, 241, 0.3);
-                }
-                
-                .card h3 {
-                    color: #e2e8f0;
-                    margin-bottom: 20px;
-                    font-size: 1.4rem;
-                    font-weight: 600;
-                    display: flex;
-                    align-items: center;
-                    gap: 12px;
-                    padding-bottom: 15px;
-                    border-bottom: 2px solid;
-                    border-image: linear-gradient(135deg, #667eea, #764ba2) 1;
-                }
-                
-                .card h3 i {
-                    background: linear-gradient(135deg, #667eea, #764ba2);
-                    -webkit-background-clip: text;
-                    -webkit-text-fill-color: transparent;
-                    background-clip: text;
-                }
-                
-                .metric {
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    padding: 15px 0;
-                    border-bottom: 1px solid rgba(99, 102, 241, 0.1);
-                    transition: all 0.3s ease;
-                }
-                
-                .metric:hover {
-                    background: rgba(99, 102, 241, 0.05);
-                    padding-left: 12px;
-                    border-radius: 8px;
-                    margin: 0 -12px;
-                }
-                
-                .metric:last-child {
-                    border-bottom: none;
-                }
-                
-                .metric-label {
-                    color: #94a3b8;
-                    font-weight: 500;
-                    display: flex;
-                    align-items: center;
-                    gap: 8px;
-                }
-                
-                .metric-value {
-                    font-weight: 600;
-                    color: #e2e8f0;
-                    background: linear-gradient(135deg, #667eea, #764ba2);
-                    -webkit-background-clip: text;
-                    -webkit-text-fill-color: transparent;
-                    background-clip: text;
-                    font-size: 1.1rem;
-                }
-                
-                /* Buttons */
-                .control-panel {
-                    display: flex;
-                    flex-wrap: wrap;
-                    gap: 15px;
-                    margin-bottom: 25px;
-                }
-                
+
                 .btn {
                     padding: 12px 24px;
                     border: none;
-                    border-radius: 12px;
-                    cursor: pointer;
-                    font-size: 0.9rem;
+                    border-radius: 10px;
+                    font-size: 0.95rem;
                     font-weight: 600;
+                    cursor: pointer;
                     transition: all 0.3s ease;
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 8px;
-                    text-decoration: none;
-                    font-family: 'Inter', sans-serif;
+                    margin-right: 15px;
+                    margin-bottom: 10px;
                 }
-                
+
                 .btn-primary {
                     background: linear-gradient(135deg, #667eea, #764ba2);
                     color: white;
                 }
-                
+
                 .btn-success {
                     background: linear-gradient(135deg, #10b981, #059669);
                     color: white;
                 }
-                
+
                 .btn-warning {
                     background: linear-gradient(135deg, #f59e0b, #d97706);
                     color: white;
                 }
-                
+
                 .btn-danger {
                     background: linear-gradient(135deg, #ef4444, #dc2626);
                     color: white;
                 }
-                
+
                 .btn:hover {
                     transform: translateY(-2px);
                     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
                 }
-                
+
                 .btn:disabled {
                     opacity: 0.6;
                     cursor: not-allowed;
                     transform: none;
                 }
-                
+
                 /* Alerts */
                 .alert {
                     padding: 15px 20px;
                     border-radius: 12px;
                     margin-bottom: 20px;
-                    font-size: 0.9rem;
                     border-left: 4px solid;
-                    display: flex;
-                    align-items: center;
-                    gap: 10px;
                 }
-                
+
                 .alert.success {
-                    background: rgba(16, 185, 129, 0.1);
+                    background: rgba(72, 187, 120, 0.1);
                     color: #10b981;
                     border-left-color: #10b981;
                 }
-                
-                .alert.warning {
-                    background: rgba(245, 158, 11, 0.1);
-                    color: #f59e0b;
-                    border-left-color: #f59e0b;
-                }
-                
+
                 .alert.error {
                     background: rgba(239, 68, 68, 0.1);
                     color: #ef4444;
                     border-left-color: #ef4444;
                 }
-                
+
                 .alert.info {
                     background: rgba(59, 130, 246, 0.1);
                     color: #3b82f6;
                     border-left-color: #3b82f6;
                 }
-                
+
                 /* Activity Log */
                 .activity-log {
                     max-height: 300px;
                     overflow-y: auto;
                 }
-                
+
                 .log-entry {
                     padding: 12px 16px;
-                    margin: 8px 0;
-                    background: linear-gradient(135deg, rgba(99, 102, 241, 0.05), rgba(139, 92, 246, 0.05));
-                    border-radius: 10px;
-                    font-size: 0.9rem;
-                    border-left: 3px solid #667eea;
-                    transition: all 0.3s ease;
+                    border-bottom: 1px solid #374151;
                     display: flex;
+                    justify-content: space-between;
                     align-items: center;
-                    gap: 10px;
                 }
-                
-                .log-entry:hover {
-                    background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(139, 92, 246, 0.1));
-                    transform: translateX(5px);
+
+                .log-entry:last-child {
+                    border-bottom: none;
                 }
-                
-                .log-time {
-                    color: #64748b;
+
+                .log-content {
+                    flex: 1;
+                }
+
+                .log-type {
+                    padding: 4px 8px;
+                    border-radius: 6px;
                     font-size: 0.8rem;
-                    margin-left: auto;
-                }
-                
-                /* Threat Levels */
-                .threat-level {
-                    padding: 6px 12px;
-                    border-radius: 20px;
-                    font-size: 0.75rem;
                     font-weight: 600;
                     text-transform: uppercase;
-                    letter-spacing: 0.5px;
                 }
-                
-                .threat-level.low {
-                    background: rgba(16, 185, 129, 0.2);
-                    color: #10b981;
-                }
-                
-                .threat-level.medium {
-                    background: rgba(245, 158, 11, 0.2);
-                    color: #f59e0b;
-                }
-                
-                .threat-level.high {
+
+                .log-type.blocked {
                     background: rgba(239, 68, 68, 0.2);
                     color: #ef4444;
                 }
-                
-                /* Animations */
-                .refresh-indicator {
-                    display: inline-block;
-                    width: 12px;
-                    height: 12px;
-                    background: linear-gradient(135deg, #10b981, #059669);
-                    border-radius: 50%;
-                    animation: pulse 2s infinite;
+
+                .log-type.allowed {
+                    background: rgba(72, 187, 120, 0.2);
+                    color: #10b981;
                 }
-                
-                @keyframes pulse {
-                    0%, 100% { 
-                        opacity: 1; 
-                        transform: scale(1);
-                    }
-                    50% { 
-                        opacity: 0.4; 
-                        transform: scale(1.2);
-                    }
+
+                .log-timestamp {
+                    font-size: 0.8rem;
+                    color: #94a3b8;
+                    margin-left: 12px;
                 }
-                
-                .loading {
-                    display: inline-block;
-                    width: 16px;
-                    height: 16px;
-                    border: 2px solid rgba(255, 255, 255, 0.3);
-                    border-top: 2px solid #ffffff;
-                    border-radius: 50%;
-                    animation: spin 1s linear infinite;
+
+                .performance-grid {
+                    display: grid;
+                    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+                    gap: 20px;
+                    margin-top: 20px;
                 }
-                
-                @keyframes spin {
-                    0% { transform: rotate(0deg); }
-                    100% { transform: rotate(360deg); }
-                }
-                
-                /* Badge */
-                .badge {
-                    background: linear-gradient(135deg, #667eea, #764ba2);
-                    color: white;
-                    padding: 4px 12px;
+
+                .performance-card {
+                    background: rgba(102, 126, 234, 0.1);
+                    border: 1px solid rgba(102, 126, 234, 0.2);
                     border-radius: 12px;
-                    font-size: 0.75rem;
-                    font-weight: 600;
-                    text-transform: uppercase;
-                    letter-spacing: 0.5px;
+                    padding: 20px;
+                    text-align: center;
                 }
-                
-                /* Responsive */
+
+                .performance-value {
+                    font-size: 1.8rem;
+                    font-weight: 700;
+                    color: #667eea;
+                    margin-bottom: 8px;
+                }
+
+                .performance-label {
+                    font-size: 0.9rem;
+                    color: #94a3b8;
+                }
+
+                /* Responsive Design */
                 @media (max-width: 768px) {
-                    .sidebar {
-                        width: 100%;
-                        height: auto;
-                        position: relative;
+                    .dashboard-container {
+                        flex-direction: column;
                     }
                     
-                    .main-content {
-                        margin-left: 0;
+                    .sidebar {
+                        width: 100%;
+                        padding: 20px;
+                    }
+                    
+                    .stats-grid {
+                        grid-template-columns: 1fr;
                     }
                     
                     .header {
                         flex-direction: column;
-                        gap: 15px;
-                        text-align: center;
+                        gap: 20px;
                     }
-                    
-                    .status-bar {
-                        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-                        gap: 15px;
-                    }
-                    
-                    .grid {
-                        grid-template-columns: 1fr;
-                    }
-                    
-                    .control-panel {
-                        flex-direction: column;
-                    }
-                }
-                
-                /* Footer */
-                .infothon-footer {
-                    text-align: center;
-                    margin-top: 30px;
-                    padding: 20px;
-                    background: rgba(15, 23, 42, 0.8);
-                    border-radius: 15px;
-                    color: #64748b;
-                    font-size: 0.9rem;
-                    border: 1px solid rgba(99, 102, 241, 0.2);
                 }
             </style>
         </head>
         <body>
-            <div class="app-container">
-                <!-- Sidebar -->
-                <div class="sidebar" id="sidebar">
-                    <div class="sidebar-header">
-                        <button class="sidebar-toggle" onclick="toggleSidebar()">
-                            <i class="fas fa-bars"></i>
-                        </button>
-                        <h1><i class="fas fa-shield-alt"></i> Aurora Shield</h1>
-                        <p class="subtitle">INFOTHON 5.0</p>
+            <div class="dashboard-container">
+                <aside class="sidebar">
+                    <div class="logo">
+                        <i class="fas fa-shield-alt"></i>
+                        <h1>Aurora Shield</h1>
                     </div>
                     
-                    <nav class="sidebar-nav">
-                        <div class="nav-item">
-                            <a href="#" class="nav-link active" onclick="showTab('dashboard')">
-                                <i class="fas fa-tachometer-alt"></i>
-                                <span>Dashboard</span>
-                            </a>
-                        </div>
-                        <div class="nav-item">
-                            <a href="#" class="nav-link" onclick="showTab('monitoring')">
-                                <i class="fas fa-chart-line"></i>
-                                <span>Monitoring</span>
-                            </a>
-                        </div>
-                        <div class="nav-item">
-                            <a href="#" class="nav-link" onclick="showTab('simulation')">
-                                <i class="fas fa-bug"></i>
-                                <span>Attack Simulation</span>
-                            </a>
-                        </div>
-                        <div class="nav-item">
-                            <a href="#" class="nav-link" onclick="showTab('protection')">
-                                <i class="fas fa-shield-check"></i>
-                                <span>Protection</span>
-                            </a>
-                        </div>
-                        <div class="nav-item">
-                            <a href="#" class="nav-link" onclick="showTab('analytics')">
-                                <i class="fas fa-chart-pie"></i>
-                                <span>Analytics</span>
-                            </a>
-                        </div>
-                        <div class="nav-item">
-                            <a href="#" class="nav-link" onclick="showTab('settings')">
-                                <i class="fas fa-cog"></i>
-                                <span>Settings</span>
-                            </a>
-                        </div>
+                    <nav>
+                        <ul class="nav-menu">
+                            <li class="nav-item">
+                                <a href="#" class="nav-link active" onclick="showTab('dashboard')">
+                                    <i class="fas fa-chart-line"></i>
+                                    Dashboard
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="#" class="nav-link" onclick="showTab('attacks')">
+                                    <i class="fas fa-shield-virus"></i>
+                                    Attack Monitor
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="#" class="nav-link" onclick="showTab('performance')">
+                                    <i class="fas fa-tachometer-alt"></i>
+                                    Performance
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="#" class="nav-link" onclick="showTab('settings')">
+                                    <i class="fas fa-cog"></i>
+                                    Settings
+                                </a>
+                            </li>
+                        </ul>
                     </nav>
-                </div>
-                
-                <!-- Main Content -->
-                <div class="main-content" id="mainContent">
-                    <div class="header">
-                        <div class="header-left">
-                            <h2 id="pageTitle">Dashboard Overview</h2>
-                            <p class="subtitle">
-                                <span class="refresh-indicator"></span>
-                                Real-time DDoS Protection Monitoring
-                                <span class="badge">Live</span>
-                            </p>
-                        </div>
-                        <div class="header-right">
-                            <div class="user-info">
-                                <div class="user-avatar">{{ session.name[0] if session.name else 'U' }}</div>
-                                <div>
-                                    <div style="font-weight: 600; color: #e2e8f0;">{{ session.name or 'User' }}</div>
-                                    <div style="font-size: 0.8rem; color: #64748b;">{{ session.role or 'user' }}</div>
-                                </div>
+                </aside>
+
+                <main class="main-content">
+                    <header class="header">
+                        <h2>DDoS Protection Dashboard</h2>
+                        <div class="user-info">
+                            <div class="user-avatar">
+                                <i class="fas fa-user"></i>
+                            </div>
+                            <div class="user-details">
+                                <h3>{{ session.name or 'Admin' }}</h3>
+                                <p>{{ (session.role or 'admin').title() }}</p>
                             </div>
                             <a href="/logout" class="logout-btn">
                                 <i class="fas fa-sign-out-alt"></i> Logout
                             </a>
                         </div>
+                    </header>
+
+                    <div id="dashboard-tab" class="tab-content active">
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <div class="stat-header">
+                                    <span class="stat-title">Total Requests</span>
+                                    <i class="fas fa-globe stat-icon"></i>
+                                </div>
+                                <div class="stat-value" id="total-requests">0</div>
+                                <div class="stat-change">Real-time monitoring</div>
+                            </div>
+
+                            <div class="stat-card">
+                                <div class="stat-header">
+                                    <span class="stat-title">Blocked Requests</span>
+                                    <i class="fas fa-ban stat-icon"></i>
+                                </div>
+                                <div class="stat-value" id="blocked-requests">0</div>
+                                <div class="stat-change">Security active</div>
+                            </div>
+
+                            <div class="stat-card">
+                                <div class="stat-header">
+                                    <span class="stat-title">Threat Level</span>
+                                    <i class="fas fa-exclamation-triangle stat-icon"></i>
+                                </div>
+                                <div class="stat-value" id="threat-level">LOW</div>
+                                <div class="stat-change" id="threat-status">All systems normal</div>
+                            </div>
+
+                            <div class="stat-card">
+                                <div class="stat-header">
+                                    <span class="stat-title">Response Time</span>
+                                    <i class="fas fa-tachometer-alt stat-icon"></i>
+                                </div>
+                                <div class="stat-value" id="response-time">45ms</div>
+                                <div class="stat-change">Optimal performance</div>
+                            </div>
+                        </div>
+
+                        <div class="chart-container">
+                            <h3 class="chart-title">Request Traffic Over Time</h3>
+                            <div class="chart-wrapper">
+                                <canvas id="trafficChart"></canvas>
+                            </div>
+                        </div>
                     </div>
-                    
-                    <!-- Dashboard Tab -->
-                    <div id="dashboard" class="tab-content active">
-                        <div class="status-bar" id="statusBar">
-                            <div class="status-item">
-                                <div class="status-icon"><i class="fas fa-shield-check"></i></div>
-                                <div class="status-value" id="protectionStatus">ACTIVE</div>
-                                <div class="status-label">Protection Status</div>
-                            </div>
-                            <div class="status-item">
-                                <div class="status-icon"><i class="fas fa-ban"></i></div>
-                                <div class="status-value" id="threatsBlocked">0</div>
-                                <div class="status-label">Threats Blocked</div>
-                            </div>
-                            <div class="status-item">
-                                <div class="status-icon"><i class="fas fa-eye"></i></div>
-                                <div class="status-value" id="activeMonitoring">0</div>
-                                <div class="status-label">IPs Monitored</div>
-                            </div>
-                            <div class="status-item">
-                                <div class="status-icon"><i class="fas fa-tachometer-alt"></i></div>
-                                <div class="status-value" id="requestRate">0</div>
-                                <div class="status-label">Requests/min</div>
-                            </div>
-                            <div class="status-item">
-                                <div class="status-icon"><i class="fas fa-exclamation-triangle"></i></div>
-                                <div class="status-value" id="threatLevel">LOW</div>
-                                <div class="status-label">Threat Level</div>
-                            </div>
+
+                    <div id="attacks-tab" class="tab-content">
+                        <div class="controls-section">
+                            <button class="btn btn-warning" onclick="simulateAttack('http_flood')">
+                                <i class="fas fa-bolt"></i> Simulate HTTP Flood
+                            </button>
+                            <button class="btn btn-danger" onclick="simulateAttack('distributed')">
+                                <i class="fas fa-virus"></i> Simulate Distributed Attack
+                            </button>
+                            <button class="btn btn-primary" onclick="simulateAttack('slowloris')">
+                                <i class="fas fa-hourglass-half"></i> Simulate Slowloris
+                            </button>
                         </div>
                         
-                        <div class="grid">
-                            <div class="card">
-                                <h3><i class="fas fa-search"></i> Anomaly Detection</h3>
-                                <div id="anomalyStats">
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-desktop"></i> Monitored IPs</span>
-                                        <span class="metric-value">0</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-ban"></i> Blocked IPs</span>
-                                        <span class="metric-value">0</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-exclamation-circle"></i> Total Anomalies</span>
-                                        <span class="metric-value">0</span>
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <div class="card">
-                                <h3><i class="fas fa-stopwatch"></i> Rate Limiting</h3>
-                                <div id="rateLimitStats">
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-users"></i> Tracked Identifiers</span>
-                                        <span class="metric-value">0</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-gauge"></i> Rate Limit</span>
-                                        <span class="metric-value">10 req/s</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-bolt"></i> Burst Limit</span>
-                                        <span class="metric-value">20</span>
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <div class="card">
-                                <h3><i class="fas fa-award"></i> IP Reputation</h3>
-                                <div id="reputationStats">
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-globe"></i> Tracked IPs</span>
-                                        <span class="metric-value">0</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-check-circle"></i> Whitelisted</span>
-                                        <span class="metric-value">0</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-times-circle"></i> Blacklisted</span>
-                                        <span class="metric-value">0</span>
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <div class="card">
-                                <h3><i class="fas fa-server"></i> System Performance</h3>
-                                <div id="performanceStats">
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-microchip"></i> CPU Usage</span>
-                                        <span class="metric-value">45.2%</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-memory"></i> Memory Usage</span>
-                                        <span class="metric-value">62.8%</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-network-wired"></i> Network I/O</span>
-                                        <span class="metric-value">125.6 MB/s</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div class="card">
-                            <h3><i class="fas fa-chart-line"></i> Recent Activity</h3>
-                            <div class="activity-log" id="recentActivity">
+                        <div class="chart-container">
+                            <h3 class="chart-title">Recent Attacks</h3>
+                            <div class="activity-log" id="attack-log">
                                 <div class="log-entry">
-                                    <i class="fas fa-info-circle" style="color: #3b82f6;"></i>
-                                    <span>System initialized and monitoring started</span>
-                                    <span class="log-time">just now</span>
+                                    <div class="log-content">
+                                        <div><strong>HTTP Flood Attack</strong></div>
+                                        <div style="font-size: 0.9rem; color: #94a3b8;">Source: 192.168.1.100</div>
+                                    </div>
+                                    <div class="log-type blocked">Blocked</div>
+                                    <div class="log-timestamp">2 min ago</div>
+                                </div>
+                                <div class="log-entry">
+                                    <div class="log-content">
+                                        <div><strong>Slowloris Attack</strong></div>
+                                        <div style="font-size: 0.9rem; color: #94a3b8;">Source: 10.0.0.50</div>
+                                    </div>
+                                    <div class="log-type blocked">Blocked</div>
+                                    <div class="log-timestamp">5 min ago</div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    
-                    <!-- Monitoring Tab -->
-                    <div id="monitoring" class="tab-content">
-                        <div class="card">
-                            <h3><i class="fas fa-chart-area"></i> Real-time Traffic Monitoring</h3>
-                            <div style="height: 300px; background: rgba(99, 102, 241, 0.05); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #64748b;">
-                                <i class="fas fa-chart-line" style="font-size: 3rem; opacity: 0.3;"></i>
-                                <span style="margin-left: 15px;">Traffic Chart Placeholder</span>
-                            </div>
-                        </div>
-                        
-                        <div class="grid">
-                            <div class="card">
-                                <h3><i class="fas fa-network-wired"></i> Network Statistics</h3>
-                                <div id="networkStats">
-                                    <div class="metric">
-                                        <span class="metric-label">Packets/sec</span>
-                                        <span class="metric-value">1,234</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label">Bandwidth Usage</span>
-                                        <span class="metric-value">45.6 MB/s</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label">Connections</span>
-                                        <span class="metric-value">89</span>
-                                    </div>
+
+                    <div id="performance-tab" class="tab-content">
+                        <div class="chart-container">
+                            <h3 class="chart-title">System Performance Metrics</h3>
+                            <div class="performance-grid">
+                                <div class="performance-card">
+                                    <div class="performance-value" id="cpu-usage">12%</div>
+                                    <div class="performance-label">CPU Usage</div>
                                 </div>
-                            </div>
-                            
-                            <div class="card">
-                                <h3><i class="fas fa-clock"></i> Response Times</h3>
-                                <div id="responseStats">
-                                    <div class="metric">
-                                        <span class="metric-label">Average Response</span>
-                                        <span class="metric-value">125ms</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label">95th Percentile</span>
-                                        <span class="metric-value">250ms</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label">Max Response</span>
-                                        <span class="metric-value">456ms</span>
-                                    </div>
+                                <div class="performance-card">
+                                    <div class="performance-value" id="memory-usage">35%</div>
+                                    <div class="performance-label">Memory Usage</div>
+                                </div>
+                                <div class="performance-card">
+                                    <div class="performance-value" id="uptime">2h 30m</div>
+                                    <div class="performance-label">Uptime</div>
+                                </div>
+                                <div class="performance-card">
+                                    <div class="performance-value" id="protection-level">HIGH</div>
+                                    <div class="performance-label">Protection Level</div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    
-                    <!-- Attack Simulation Tab -->
-                    <div id="simulation" class="tab-content">
-                        <div class="card">
-                            <h3><i class="fas fa-gamepad"></i> Attack Simulation Control Panel</h3>
-                            <div class="control-panel">
-                                <button class="btn btn-success" onclick="refreshData()">
-                                    <i class="fas fa-sync-alt"></i> Refresh Data
-                                </button>
-                                <button class="btn btn-primary" onclick="runSimulation('http_flood')">
-                                    <i class="fas fa-tidal-wave"></i> HTTP Flood Attack
-                                </button>
-                                <button class="btn btn-warning" onclick="runSimulation('distributed')">
-                                    <i class="fas fa-sitemap"></i> Distributed Attack
-                                </button>
-                                <button class="btn btn-primary" onclick="runSimulation('slowloris')">
-                                    <i class="fas fa-hourglass-half"></i> Slowloris Attack
-                                </button>
-                                {% if session.role == 'admin' %}
-                                <button class="btn btn-danger" onclick="resetSystem()">
-                                    <i class="fas fa-exclamation-triangle"></i> Reset System
-                                </button>
-                                {% endif %}
-                            </div>
-                            <div id="controlMessages"></div>
+
+                    <div id="settings-tab" class="tab-content">
+                        <div class="controls-section">
+                            <button class="btn btn-success" onclick="resetStats()">
+                                <i class="fas fa-refresh"></i> Reset Statistics
+                            </button>
+                            <button class="btn btn-primary" onclick="exportConfig()">
+                                <i class="fas fa-download"></i> Export Config
+                            </button>
+                            <button class="btn btn-warning" onclick="toggleProtection()">
+                                <i class="fas fa-shield-alt"></i> Toggle Protection
+                            </button>
                         </div>
-                        
-                        <div class="grid">
-                            <div class="card">
-                                <h3><i class="fas fa-history"></i> Simulation History</h3>
-                                <div id="simulationHistory">
-                                    <div class="log-entry">
-                                        <i class="fas fa-play-circle" style="color: #10b981;"></i>
-                                        <span>No simulations run yet</span>
-                                        <span class="log-time">-</span>
-                                    </div>
-                                </div>
+
+                        <div class="chart-container">
+                            <h3 class="chart-title">Configuration Settings</h3>
+                            <div class="alert info">
+                                <i class="fas fa-info-circle"></i>
+                                Configuration changes require administrator privileges.
                             </div>
-                            
-                            <div class="card">
-                                <h3><i class="fas fa-chart-bar"></i> Attack Metrics</h3>
-                                <div id="attackMetrics">
-                                    <div class="metric">
-                                        <span class="metric-label">Total Simulations</span>
-                                        <span class="metric-value">0</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label">Success Rate</span>
-                                        <span class="metric-value">0%</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label">Avg Duration</span>
-                                        <span class="metric-value">-</span>
-                                    </div>
-                                </div>
+                            <div style="padding: 20px; color: #94a3b8;">
+                                <p><strong>Rate Limiting:</strong> 60 requests/minute</p>
+                                <p><strong>IP Reputation:</strong> Enabled</p>
+                                <p><strong>Challenge Response:</strong> Medium difficulty</p>
+                                <p><strong>Blacklist Threshold:</strong> 5 violations</p>
                             </div>
                         </div>
                     </div>
-                    
-                    <!-- Protection Tab -->
-                    <div id="protection" class="tab-content">
-                        <div class="grid">
-                            <div class="card">
-                                <h3><i class="fas fa-shield-alt"></i> Protection Layers</h3>
-                                <div id="protectionLayers">
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-layer-group"></i> Active Layers</span>
-                                        <span class="metric-value">5</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-check-shield"></i> IP Reputation</span>
-                                        <span class="metric-value" style="color: #10b981;">ACTIVE</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-stopwatch"></i> Rate Limiting</span>
-                                        <span class="metric-value" style="color: #10b981;">ACTIVE</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label"><i class="fas fa-search"></i> Anomaly Detection</span>
-                                        <span class="metric-value" style="color: #10b981;">ACTIVE</span>
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <div class="card">
-                                <h3><i class="fas fa-list-ul"></i> Blocked IPs</h3>
-                                <div id="blockedIPs">
-                                    <div class="log-entry">
-                                        <i class="fas fa-ban" style="color: #ef4444;"></i>
-                                        <span>No IPs currently blocked</span>
-                                        <span class="log-time">-</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Analytics Tab -->
-                    <div id="analytics" class="tab-content">
-                        <div class="card">
-                            <h3><i class="fas fa-chart-pie"></i> Security Analytics</h3>
-                            <div style="height: 300px; background: rgba(99, 102, 241, 0.05); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #64748b;">
-                                <i class="fas fa-chart-pie" style="font-size: 3rem; opacity: 0.3;"></i>
-                                <span style="margin-left: 15px;">Analytics Charts Placeholder</span>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Settings Tab -->
-                    <div id="settings" class="tab-content">
-                        <div class="grid">
-                            <div class="card">
-                                <h3><i class="fas fa-sliders-h"></i> Rate Limiting Settings</h3>
-                                <div id="rateLimitSettings">
-                                    <div class="metric">
-                                        <span class="metric-label">Requests per Second</span>
-                                        <span class="metric-value">10</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label">Burst Limit</span>
-                                        <span class="metric-value">20</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label">Window Size</span>
-                                        <span class="metric-value">60s</span>
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <div class="card">
-                                <h3><i class="fas fa-cogs"></i> System Configuration</h3>
-                                <div id="systemConfig">
-                                    <div class="metric">
-                                        <span class="metric-label">Auto-Recovery</span>
-                                        <span class="metric-value" style="color: #10b981;">ENABLED</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label">ELK Integration</span>
-                                        <span class="metric-value" style="color: #10b981;">ENABLED</span>
-                                    </div>
-                                    <div class="metric">
-                                        <span class="metric-label">Prometheus</span>
-                                        <span class="metric-value" style="color: #10b981;">ENABLED</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="infothon-footer">
-                        <i class="fas fa-shield-alt"></i> Aurora Shield - INFOTHON 5.0 DDoS Protection Framework<br>
-                        <small>Powered by Flask • Python • Real-time Analytics • Dark Theme</small>
-                    </div>
-                </div>
+                </main>
             </div>
-            
-            <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+
             <script>
-                let isLoading = false;
-                let updateInterval = null;
-                let simulationHistory = [];
-                
-                // Sidebar Toggle
-                function toggleSidebar() {
-                    const sidebar = document.getElementById('sidebar');
-                    const mainContent = document.getElementById('mainContent');
-                    
-                    sidebar.classList.toggle('collapsed');
-                    mainContent.classList.toggle('expanded');
-                }
-                
-                // Tab Navigation
+                let trafficChart;
+                let statsData = [];
+
                 function showTab(tabName) {
                     // Hide all tabs
                     document.querySelectorAll('.tab-content').forEach(tab => {
@@ -1530,172 +1159,140 @@ class WebDashboard:
                     });
                     
                     // Show selected tab
-                    document.getElementById(tabName).classList.add('active');
+                    document.getElementById(tabName + '-tab').classList.add('active');
                     
                     // Add active class to clicked nav link
                     event.target.classList.add('active');
-                    
-                    // Update page title
-                    const titles = {
-                        'dashboard': 'Dashboard Overview',
-                        'monitoring': 'Real-time Monitoring',
-                        'simulation': 'Attack Simulation',
-                        'protection': 'Protection Status',
-                        'analytics': 'Security Analytics',
-                        'settings': 'System Settings'
-                    };
-                    
-                    document.getElementById('pageTitle').textContent = titles[tabName] || 'Dashboard';
                 }
-                
-                function updateDashboard() {
-                    if (isLoading) return;
-                    isLoading = true;
-                    
+
+                function updateStats() {
                     fetch('/api/dashboard/stats')
-                        .then(response => {
-                            if (!response.ok) {
-                                throw new Error(`HTTP ${response.status}`);
-                            }
-                            return response.json();
-                        })
+                        .then(response => response.json())
                         .then(data => {
                             if (data.error) {
-                                console.error('API Error:', data.error);
-                                if (data.error.includes('Authentication')) {
-                                    window.location.href = '/login';
-                                }
+                                console.error('Stats error:', data.error);
                                 return;
                             }
                             
-                            console.log('Dashboard data received:', data);
+                            // Update main stats
+                            document.getElementById('total-requests').textContent = data.total_requests || 0;
+                            document.getElementById('blocked-requests').textContent = data.blocked_requests || 0;
+                            document.getElementById('threat-level').textContent = data.threat_level || 'LOW';
                             
-                            // Update status bar
-                            document.getElementById('threatsBlocked').textContent = data.threats_blocked || 0;
-                            document.getElementById('activeMonitoring').textContent = data.monitored_ips || 0;
-                            
-                            // Update threat level
-                            const threatLevel = data.system_info?.threat_level || 'LOW';
-                            const threatElement = document.getElementById('threatLevel');
-                            threatElement.textContent = threatLevel;
-                            threatElement.className = `threat-level ${threatLevel.toLowerCase()}`;
-                            
-                            // Update anomaly detection
-                            if (data.anomaly_detector) {
-                                updateMetrics('anomalyStats', [
-                                    { label: '<i class="fas fa-desktop"></i> Monitored IPs', value: data.anomaly_detector.monitored_ips || 0 },
-                                    { label: '<i class="fas fa-ban"></i> Blocked IPs', value: data.anomaly_detector.blocked_ips || 0 },
-                                    { label: '<i class="fas fa-exclamation-circle"></i> Total Anomalies', value: data.anomaly_detector.total_anomalies || 0 }
-                                ]);
-                            }
-                            
-                            // Update rate limiting
-                            if (data.rate_limiter) {
-                                updateMetrics('rateLimitStats', [
-                                    { label: '<i class="fas fa-users"></i> Tracked Identifiers', value: Object.keys(data.rate_limiter.buckets || {}).length },
-                                    { label: '<i class="fas fa-gauge"></i> Rate Limit', value: '10 req/s' },
-                                    { label: '<i class="fas fa-bolt"></i> Burst Limit', value: '20' }
-                                ]);
+                            // Update threat status message
+                            const threatStatus = document.getElementById('threat-status');
+                            switch(data.threat_level) {
+                                case 'CRITICAL':
+                                    threatStatus.textContent = 'High threat detected!';
+                                    threatStatus.style.color = '#ef4444';
+                                    break;
+                                case 'HIGH':
+                                    threatStatus.textContent = 'Elevated threat level';
+                                    threatStatus.style.color = '#f59e0b';
+                                    break;
+                                case 'MEDIUM':
+                                    threatStatus.textContent = 'Moderate activity';
+                                    threatStatus.style.color = '#3b82f6';
+                                    break;
+                                default:
+                                    threatStatus.textContent = 'All systems normal';
+                                    threatStatus.style.color = '#10b981';
                             }
                             
                             // Update performance metrics
                             if (data.performance_metrics) {
-                                updateMetrics('performanceStats', [
-                                    { label: '<i class="fas fa-microchip"></i> CPU Usage', value: data.performance_metrics.cpu_usage + '%' },
-                                    { label: '<i class="fas fa-memory"></i> Memory Usage', value: data.performance_metrics.memory_usage + '%' },
-                                    { label: '<i class="fas fa-network-wired"></i> Network I/O', value: data.performance_metrics.network_io + ' MB/s' }
-                                ]);
+                                document.getElementById('response-time').textContent = (data.performance_metrics.response_time_ms || 45) + 'ms';
+                                document.getElementById('cpu-usage').textContent = (data.performance_metrics.cpu_usage_percent || 12) + '%';
+                                document.getElementById('memory-usage').textContent = (data.performance_metrics.memory_usage_percent || 35) + '%';
                             }
                             
-                            // Update activity log
-                            if (data.recent_attacks && data.recent_attacks.length > 0) {
-                                updateActivityLog(data.recent_attacks);
+                            document.getElementById('uptime').textContent = data.uptime || '2h 30m';
+                            document.getElementById('protection-level').textContent = data.protection_level || 'HIGH';
+                            
+                            // Store data for chart
+                            statsData.push({
+                                time: new Date().toLocaleTimeString(),
+                                total: data.total_requests || 0,
+                                blocked: data.blocked_requests || 0
+                            });
+                            
+                            // Keep only last 10 data points
+                            if (statsData.length > 10) {
+                                statsData.shift();
                             }
+                            
+                            updateChart();
                         })
                         .catch(error => {
-                            console.error('Error updating dashboard:', error);
-                            showMessage('Failed to update dashboard data: ' + error.message, 'error');
-                        })
-                        .finally(() => {
-                            isLoading = false;
+                            console.error('Error fetching stats:', error);
                         });
                 }
-                
-                function updateMetrics(containerId, metrics) {
-                    const container = document.getElementById(containerId);
-                    if (container) {
-                        container.innerHTML = metrics.map(metric => `
-                            <div class="metric">
-                                <span class="metric-label">${metric.label}</span>
-                                <span class="metric-value">${metric.value}</span>
-                            </div>
-                        `).join('');
+
+                function updateChart() {
+                    if (!trafficChart && statsData.length > 0) {
+                        const ctx = document.getElementById('trafficChart').getContext('2d');
+                        trafficChart = new Chart(ctx, {
+                            type: 'line',
+                            data: {
+                                labels: statsData.map(d => d.time),
+                                datasets: [{
+                                    label: 'Total Requests',
+                                    data: statsData.map(d => d.total),
+                                    borderColor: '#667eea',
+                                    backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                                    tension: 0.4,
+                                    fill: true
+                                }, {
+                                    label: 'Blocked Requests',
+                                    data: statsData.map(d => d.blocked),
+                                    borderColor: '#ef4444',
+                                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                                    tension: 0.4,
+                                    fill: true
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: {
+                                    legend: {
+                                        labels: {
+                                            color: '#e2e8f0'
+                                        }
+                                    }
+                                },
+                                scales: {
+                                    x: {
+                                        ticks: {
+                                            color: '#94a3b8'
+                                        },
+                                        grid: {
+                                            color: '#374151'
+                                        }
+                                    },
+                                    y: {
+                                        ticks: {
+                                            color: '#94a3b8'
+                                        },
+                                        grid: {
+                                            color: '#374151'
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                    } else if (trafficChart && statsData.length > 0) {
+                        trafficChart.data.labels = statsData.map(d => d.time);
+                        trafficChart.data.datasets[0].data = statsData.map(d => d.total);
+                        trafficChart.data.datasets[1].data = statsData.map(d => d.blocked);
+                        trafficChart.update();
                     }
                 }
-                
-                function updateActivityLog(activities) {
-                    const container = document.getElementById('recentActivity');
-                    if (container) {
-                        container.innerHTML = activities.map(activity => `
-                            <div class="log-entry">
-                                <i class="fas fa-${getActivityIcon(activity.type)}" style="color: ${getActivityColor(activity.status)};"></i>
-                                <span>${activity.type} from ${activity.source_ip}</span>
-                                <span class="log-time">${formatTime(activity.timestamp)}</span>
-                            </div>
-                        `).join('');
-                    }
-                }
-                
-                function getActivityIcon(type) {
-                    const icons = {
-                        'HTTP Flood': 'tidal-wave',
-                        'Slowloris': 'hourglass-half',
-                        'Distributed': 'sitemap'
-                    };
-                    return icons[type] || 'exclamation-triangle';
-                }
-                
-                function getActivityColor(status) {
-                    return status === 'BLOCKED' ? '#ef4444' : '#f59e0b';
-                }
-                
-                function formatTime(timestamp) {
-                    try {
-                        const date = new Date(timestamp);
-                        return date.toLocaleTimeString();
-                    } catch (e) {
-                        return 'now';
-                    }
-                }
-                
-                function refreshData() {
-                    const btn = event.target;
-                    const originalText = btn.innerHTML;
-                    btn.innerHTML = '<div class="loading"></div> Refreshing...';
-                    btn.disabled = true;
-                    
-                    updateDashboard();
-                    showMessage('Dashboard data refreshed successfully', 'success');
-                    
-                    setTimeout(() => {
-                        btn.innerHTML = originalText;
-                        btn.disabled = false;
-                    }, 1500);
-                }
-                
-                function runSimulation(type = 'http_flood') {
-                    const btn = event.target;
-                    const originalText = btn.innerHTML;
-                    btn.innerHTML = '<div class="loading"></div> Running...';
-                    btn.disabled = true;
-                    
-                    const attackNames = {
-                        'http_flood': 'HTTP Flood',
-                        'distributed': 'Distributed',
-                        'slowloris': 'Slowloris'
-                    };
-                    
-                    showMessage(`Starting ${attackNames[type]} attack simulation...`, 'warning');
+
+                function simulateAttack(type) {
+                    const button = event.target;
+                    button.disabled = true;
+                    button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Running...';
                     
                     fetch('/api/dashboard/simulate', {
                         method: 'POST',
@@ -1704,170 +1301,103 @@ class WebDashboard:
                         },
                         body: JSON.stringify({ type: type })
                     })
-                    .then(response => {
-                        if (!response.ok) {
-                            throw new Error(`HTTP ${response.status}`);
-                        }
-                        return response.json();
-                    })
+                    .then(response => response.json())
                     .then(data => {
-                        console.log('Simulation result:', data);
-                        
                         if (data.error) {
-                            showMessage('Simulation error: ' + data.error, 'error');
+                            alert('Error: ' + data.error);
                         } else {
-                            showMessage(data.message || 'Simulation completed successfully', 'success');
-                            
-                            // Add to simulation history
-                            simulationHistory.unshift({
-                                type: attackNames[type],
-                                timestamp: new Date().toISOString(),
-                                status: 'Success',
-                                result: data.result
-                            });
-                            
-                            updateSimulationHistory();
-                            updateDashboard();
+                            alert(data.message || 'Attack simulation completed');
                         }
+                        updateStats();
                     })
                     .catch(error => {
-                        console.error('Simulation error:', error);
-                        showMessage('Simulation failed: ' + error.message, 'error');
+                        console.error('Error:', error);
+                        alert('Error simulating attack: ' + error.message);
                     })
                     .finally(() => {
-                        setTimeout(() => {
-                            btn.innerHTML = originalText;
-                            btn.disabled = false;
-                        }, 2000);
+                        button.disabled = false;
+                        const icons = {
+                            'http_flood': 'fas fa-bolt',
+                            'distributed': 'fas fa-virus',
+                            'slowloris': 'fas fa-hourglass-half'
+                        };
+                        button.innerHTML = `<i class="${icons[type]}"></i> Simulate ${type.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}`;
                     });
                 }
-                
-                function updateSimulationHistory() {
-                    const container = document.getElementById('simulationHistory');
-                    if (container && simulationHistory.length > 0) {
-                        container.innerHTML = simulationHistory.slice(0, 5).map(sim => `
-                            <div class="log-entry">
-                                <i class="fas fa-play-circle" style="color: #10b981;"></i>
-                                <span>${sim.type} attack simulation</span>
-                                <span class="log-time">${formatTime(sim.timestamp)}</span>
-                            </div>
-                        `).join('');
-                    }
-                    
-                    // Update attack metrics
-                    const metricsContainer = document.getElementById('attackMetrics');
-                    if (metricsContainer) {
-                        const successRate = simulationHistory.length > 0 ? 
-                            Math.round((simulationHistory.filter(s => s.status === 'Success').length / simulationHistory.length) * 100) : 0;
-                        
-                        updateMetrics('attackMetrics', [
-                            { label: 'Total Simulations', value: simulationHistory.length },
-                            { label: 'Success Rate', value: successRate + '%' },
-                            { label: 'Avg Duration', value: '10s' }
-                        ]);
+
+                function resetStats() {
+                    if (confirm('Are you sure you want to reset all statistics?')) {
+                        fetch('/api/dashboard/reset', {
+                            method: 'POST'
+                        })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.error) {
+                                alert('Error: ' + data.error);
+                            } else {
+                                alert(data.message || 'Statistics reset');
+                                statsData = []; // Clear chart data
+                                updateStats();
+                            }
+                        })
+                        .catch(error => {
+                            console.error('Error:', error);
+                            alert('Error resetting statistics: ' + error.message);
+                        });
                     }
                 }
-                
-                function resetSystem() {
-                    if (confirm('Are you sure you want to reset the system? This will clear all data and statistics.')) {
-                        const btn = event.target;
-                        const originalText = btn.innerHTML;
-                        btn.innerHTML = '<div class="loading"></div> Resetting...';
-                        btn.disabled = true;
-                        
-                        fetch('/api/dashboard/reset', { method: 'POST' })
-                            .then(response => {
-                                if (!response.ok) {
-                                    throw new Error(`HTTP ${response.status}`);
-                                }
-                                return response.json();
-                            })
-                            .then(data => {
-                                if (data.error) {
-                                    showMessage('Reset error: ' + data.error, 'error');
-                                } else {
-                                    showMessage('System reset completed successfully', 'success');
-                                    simulationHistory = [];
-                                    updateSimulationHistory();
-                                    updateDashboard();
-                                }
-                            })
-                            .catch(error => {
-                                console.error('Reset error:', error);
-                                showMessage('Reset failed: ' + error.message, 'error');
-                            })
-                            .finally(() => {
-                                setTimeout(() => {
-                                    btn.innerHTML = originalText;
-                                    btn.disabled = false;
-                                }, 2000);
-                            });
-                    }
+
+                function exportConfig() {
+                    fetch('/api/dashboard/config')
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.error) {
+                                alert('Error: ' + data.error);
+                                return;
+                            }
+                            
+                            const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = 'aurora-shield-config.json';
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                            URL.revokeObjectURL(url);
+                        })
+                        .catch(error => {
+                            console.error('Error:', error);
+                            alert('Error exporting configuration: ' + error.message);
+                        });
                 }
-                
-                function showMessage(message, type) {
-                    const container = document.getElementById('controlMessages');
-                    if (container) {
-                        const icons = {
-                            success: 'check-circle',
-                            warning: 'exclamation-triangle',
-                            error: 'times-circle',
-                            info: 'info-circle'
-                        };
-                        
-                        container.innerHTML = `
-                            <div class="alert ${type}">
-                                <i class="fas fa-${icons[type]}"></i> ${message}
-                            </div>
-                        `;
-                        
-                        setTimeout(() => {
-                            container.innerHTML = '';
-                        }, 5000);
-                    }
+
+                function toggleProtection() {
+                    // This would toggle the protection system
+                    alert('Protection toggle functionality would be implemented here');
                 }
-                
+
                 // Initialize dashboard
                 document.addEventListener('DOMContentLoaded', function() {
-                    console.log('Dashboard initializing...');
-                    updateDashboard();
-                    
-                    // Auto-refresh every 5 seconds
-                    updateInterval = setInterval(updateDashboard, 5000);
-                });
-                
-                // Cleanup on page unload
-                window.addEventListener('beforeunload', function() {
-                    if (updateInterval) {
-                        clearInterval(updateInterval);
-                    }
+                    updateStats();
+                    setInterval(updateStats, 5000); // Update every 5 seconds
                 });
             </script>
         </body>
         </html>
         '''
-         
+
     def run(self, host='0.0.0.0', port=8080, debug=False):
-         
-        
-        """
-        Run the enhanced dashboard.
-
-        Args:
-            host (str): Host to bind to
-            port (int): Port to bind to
-            debug (bool): Enable debug mode
-        """
-        self.start_time = time.time()
-        logger.info(f"🛡️  Starting Aurora Shield Dashboard (INFOTHON 5.0)")
-        logger.info(f"📊 Dashboard: http://{host}:{port}")
-        logger.info(f"🔐 Demo Credentials: admin/admin123 or user/user123")
-        logger.info(f"🎯 Tech Stack: Flask + Python + Real-time Monitoring")
-
+        """Run the enhanced dashboard server."""
         try:
+            logger.info("🛡️  Starting Aurora Shield Dashboard (INFOTHON 5.0)")
+            logger.info(f"📊 Dashboard: http://{host}:{port}")
+            logger.info("🔐 Demo Credentials: admin/admin123 or user/user123")
+            logger.info("🎯 Tech Stack: Flask + Python + Real-time Monitoring")
+            
             self.app.run(host=host, port=port, debug=debug, threaded=True)
+            
         except KeyboardInterrupt:
             logger.info("🛑 Aurora Shield Dashboard stopped")
         except Exception as e:
             logger.error(f"❌ Dashboard error: {e}")
-            
