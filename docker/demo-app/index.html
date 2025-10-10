@@ -103,8 +103,9 @@
         .hero {
             position: relative;
             height: 80vh;
-            background: linear-gradient(to bottom, rgba(0,0,0,0.4) 0%, #141414 100%),
-                        url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600"><rect fill="%23222" width="1200" height="600"/><text x="50%" y="50%" font-size="120" fill="%23333" text-anchor="middle" dominant-baseline="middle">AURORA SHIELD</text></svg>');
+            background: linear-gradient(to right, rgba(0,0,0,0.8) 0%, rgba(0, 0, 0, 0.274) 50%, rgba(0,0,0,0.8) 100%),
+                        linear-gradient(to bottom, rgba(0, 0, 0, 0.082) 0%, #141414 100%),
+                        url('https://assets.vogue.com/photos/5a2060831f82434919c7b0ae/master/w_1600,c_limit/00-story-image-titanic.jpg');
             background-size: cover;
             background-position: center;
             display: flex;
@@ -639,7 +640,6 @@
 
     <!-- Footer -->
     <footer>
-        <p>Protected by Aurora Shield DDoS Protection System</p>
         <p>© 2025 Netflix. All rights reserved.</p>
     </footer>
 
@@ -647,46 +647,44 @@
         // Generate movie/show cards
         const categories = {
             trending: [
-                { title: 'Stranger Things', rating: '98% Match' },
-                { title: 'The Witcher', rating: '95% Match' },
-                { title: 'Wednesday', rating: '92% Match' },
-                { title: 'Breaking Bad', rating: '97% Match' },
-                { title: 'Squid Game', rating: '93% Match' },
-                { title: 'Money Heist', rating: '89% Match' }
+                { title: 'Stranger Things', poster: 'https://image.tmdb.org/t/p/w500/49WJfeN0moxb9IPfGn8AIqMGskD.jpg' },
+                { title: 'The Witcher', poster: 'https://image.tmdb.org/t/p/w500/7vjaCdMw15FEbXyLQTVa04URsPm.jpg' },
+                { title: 'Wednesday', poster: 'https://image.tmdb.org/t/p/w500/9PFonBhy4cQy7Jz20NpMygczOkv.jpg' },
+                { title: 'Breaking Bad', poster: 'https://image.tmdb.org/t/p/w500/3xnWaLQjelJDDF7LT1WBo6f4BRe.jpg' },
+                { title: 'Squid Game', poster: 'https://image.tmdb.org/t/p/w500/dDlEmu3EZ0Pgg93K2SVNLCjCSvE.jpg' },
+                { title: 'Money Heist', poster: 'https://image.tmdb.org/t/p/w500/reEMJA1uzscCbkpeRJeTT2bjqUp.jpg' }
             ],
             popular: [
-                { title: 'The Crown', rating: '96% Match' },
-                { title: 'Ozark', rating: '91% Match' },
-                { title: 'Bridgerton', rating: '94% Match' },
-                { title: 'Dark', rating: '88% Match' },
-                { title: 'Peaky Blinders', rating: '92% Match' },
-                { title: 'Black Mirror', rating: '90% Match' }
+                { title: 'The Crown', poster: 'https://image.tmdb.org/t/p/w500/1M876KPjulVwppEpldhdc8V4o68.jpg' },
+                { title: 'Ozark', poster: 'https://image.tmdb.org/t/p/w500/qn6CHnkHCmUYd6oFUJiNlsozcRx.jpg' },
+                { title: 'Bridgerton', poster: 'https://image.tmdb.org/t/p/w500/luoKpgVwi1E5nQsi7W0UuKHu2Rq.jpg' },
+                { title: 'Dark', poster: 'https://image.tmdb.org/t/p/w500/5lSHZW9y9YiznJxaFpAPfs2wzsO.jpg' },
+                { title: 'Peaky Blinders', poster: 'https://image.tmdb.org/t/p/w500/vUUqzWa2LnHIVqkaKVlVGkVcZIW.jpg' },
+                { title: 'Black Mirror', poster: 'https://image.tmdb.org/t/p/w500/5UaYsGZOFhjFDwQix4xP9pKVZK1.jpg' }
             ],
             recent: [
-                { title: 'The Night Agent', rating: '85% Match' },
-                { title: 'You', rating: '87% Match' },
-                { title: 'The Last of Us', rating: '91% Match' },
-                { title: 'Ginny & Georgia', rating: '89% Match' },
-                { title: 'Vikings', rating: '93% Match' },
-                { title: 'Lucifer', rating: '86% Match' }
+                { title: 'The Night Agent', poster: 'https://image.tmdb.org/t/p/w500/bXUNeksyNC9kkzCDLVTN0Ijqogg.jpg' },
+                { title: 'You', poster: 'https://image.tmdb.org/t/p/w500/7bEYwjUvlJW7GerM8GYmqwl4oS3.jpg' },
+                { title: 'The Last of Us', poster: 'https://image.tmdb.org/t/p/w500/uKvVjHNqB5VmOrdxqAt2F7J78ED.jpg' },
+                { title: 'Ginny & Georgia', poster: 'https://image.tmdb.org/t/p/w500/vKObn8cakPC4qJZLpCBhFe6LjIA.jpg' },
+                { title: 'Vikings', poster: 'https://image.tmdb.org/t/p/w500/bQLrHIRNEkE3PdIWQrZHynQZazu.jpg' },
+                { title: 'Lucifer', poster: 'https://image.tmdb.org/t/p/w500/ekZobS8isE6mA53RAiGDG93hBxL.jpg' }
             ],
             continue: [
-                { title: 'The Umbrella Academy', rating: '94% Match' },
-                { title: 'Narcos', rating: '92% Match' },
-                { title: 'Better Call Saul', rating: '88% Match' },
-                { title: 'Shadow and Bone', rating: '95% Match' }
+                { title: 'The Umbrella Academy', poster: 'https://image.tmdb.org/t/p/w500/scZlQQYnDVlnpxFTxaIv2g0BWnL.jpg' },
+                { title: 'Narcos', poster: 'https://image.tmdb.org/t/p/w500/rTmal9fDbwh5F0waol2hq35U4ah.jpg' },
+                { title: 'Better Call Saul', poster: 'https://image.tmdb.org/t/p/w500/fC2HDm5t0kHl7mTm7jxMR31b7by.jpg' },
+                { title: 'Shadow and Bone', poster: 'https://image.tmdb.org/t/p/w500/92YNA4e3qbPjpJXqyyJNnPPxKjM.jpg' }
             ]
         };
 
         const colors = ['#e50914', '#564d4d', '#831010', '#221f1f', '#b20710'];
 
         function createCard(item, index) {
-            const color = colors[index % colors.length];
             return `
-                <div class="card" style="background: linear-gradient(135deg, ${color} 0%, #141414 100%);">
+                <div class="card" style="background-image: url('${item.poster}');">
                     <div class="card-overlay">
                         <div class="card-title">${item.title}</div>
-                        <div class="card-meta">${item.rating}</div>
                     </div>
                 </div>
             `;
