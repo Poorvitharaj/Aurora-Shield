@@ -162,20 +162,25 @@ services:
       timeout: 10s
       retries: 3
 
-  # Client Simulator (Separate Container)
+  # Client Simulator Web Interface (Always Running)
   client:
     image: as-client
     build:
       context: .
       dockerfile: docker/Dockerfile.client
+    ports:
+      - "5001:5001"
     environment:
       - TARGET_HOST=aurora-shield
       - TARGET_PORT=8080
+      - LB_HOST=load-balancer
+      - LB_PORT=80
     networks:
       - aurora-net
     depends_on:
       - aurora-shield
-    restart: "no"
+      - load-balancer
+    restart: unless-stopped
 
 networks:
   aurora-net:
