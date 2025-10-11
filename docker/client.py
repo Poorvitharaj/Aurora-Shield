@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Attack Simulator for Aurora Shield Demo
-Simulates various types of attacks for demonstration purposes
+Client simulator for Aurora Shield Demo (renamed from attack_simulator.py)
+Sends various HTTP request patterns for demo/testing.
 """
 
 import asyncio
@@ -12,7 +12,7 @@ import random
 import os
 from concurrent.futures import ThreadPoolExecutor
 
-class AttackSimulator:
+class ClientSimulator:
     def __init__(self):
         # Target the load balancer instead of Aurora Shield directly
         self.target_host = os.getenv('TARGET_HOST', 'load-balancer')
@@ -54,8 +54,8 @@ class AttackSimulator:
         print(f"✅ Normal traffic completed: {request_count} requests")
     
     async def simulate_http_flood(self, duration=30, rate=50):
-        """Simulate HTTP flood attack"""
-        print(f"🚨 Starting HTTP Flood attack for {duration} seconds at {rate} req/s...")
+        """Simulate HTTP flood pattern"""
+        print(f"🚨 Starting HTTP Flood pattern for {duration} seconds at {rate} req/s...")
         
         async with aiohttp.ClientSession() as session:
             start_time = time.time()
@@ -81,7 +81,6 @@ class AttackSimulator:
     async def http_flood_request(self, session):
         """Single HTTP flood request"""
         try:
-            # Target the protected app through Aurora Shield
             async with session.get(f"{self.base_url}/", 
                                  timeout=aiohttp.ClientTimeout(total=2)) as response:
                 await response.text()
@@ -89,8 +88,8 @@ class AttackSimulator:
             pass
     
     def simulate_slowloris(self, duration=30, connections=20):
-        """Simulate Slowloris attack"""
-        print(f"🐌 Starting Slowloris attack for {duration} seconds with {connections} connections...")
+        """Simulate Slowloris-like connection behavior"""
+        print(f"🐌 Starting Slowloris pattern for {duration} seconds with {connections} connections...")
         
         def slowloris_connection():
             try:
@@ -128,18 +127,17 @@ class AttackSimulator:
                 except:
                     pass
         
-        print(f"✅ Slowloris attack completed")
+        print(f"✅ Slowloris pattern completed")
     
-    def simulate_distributed_attack(self, duration=30, bot_count=30):
-        """Simulate distributed attack from multiple IPs"""
-        print(f"🌐 Starting Distributed attack for {duration} seconds with {bot_count} bots...")
+    def simulate_distributed(self, duration=30, bot_count=30):
+        """Simulate distributed requests from multiple clients"""
+        print(f"🌐 Starting Distributed pattern for {duration} seconds with {bot_count} clients...")
         
-        def bot_attack(bot_id):
-            # Simulate different IP addresses
+        def client_thread(bot_id):
             headers = {
                 'X-Forwarded-For': f"192.168.{random.randint(1,255)}.{random.randint(1,255)}",
                 'X-Real-IP': f"10.0.{random.randint(1,255)}.{random.randint(1,255)}",
-                'User-Agent': f"Bot-{bot_id}"
+                'User-Agent': f"Client-{bot_id}"
             }
             
             start_time = time.time()
@@ -155,11 +153,11 @@ class AttackSimulator:
                 except Exception as e:
                     time.sleep(1)
             
-            print(f"   Bot {bot_id}: {bot_requests} requests")
+            print(f"   Client {bot_id}: {bot_requests} requests")
         
-        # Launch distributed bots
+        # Launch distributed clients
         with ThreadPoolExecutor(max_workers=bot_count) as executor:
-            futures = [executor.submit(bot_attack, i) for i in range(bot_count)]
+            futures = [executor.submit(client_thread, i) for i in range(bot_count)]
             
             for future in futures:
                 try:
@@ -167,11 +165,11 @@ class AttackSimulator:
                 except:
                     pass
         
-        print(f"✅ Distributed attack completed")
+        print(f"✅ Distributed pattern completed")
     
     async def run_demo_scenario(self):
         """Run a complete demo scenario"""
-        print("🎭 Starting Aurora Shield Demo Attack Scenario")
+        print("🎭 Starting Aurora Shield Demo Scenario")
         print("=" * 60)
         
         # Phase 1: Normal Traffic
@@ -180,20 +178,20 @@ class AttackSimulator:
         
         await asyncio.sleep(10)
         
-        # Phase 2: HTTP Flood Attack
-        print("\n⚡ Phase 2: HTTP Flood Attack")
+        # Phase 2: HTTP Flood Pattern
+        print("\n⚡ Phase 2: HTTP Flood Pattern")
         await self.simulate_http_flood(duration=45, rate=100)
         
         await asyncio.sleep(15)
         
-        # Phase 3: Distributed Attack
-        print("\n🌐 Phase 3: Distributed Attack")
-        self.simulate_distributed_attack(duration=60, bot_count=50)
+        # Phase 3: Distributed Pattern
+        print("\n🌐 Phase 3: Distributed Pattern")
+        self.simulate_distributed(duration=60, bot_count=50)
         
         await asyncio.sleep(10)
         
-        # Phase 4: Slowloris Attack
-        print("\n🐌 Phase 4: Slowloris Attack")
+        # Phase 4: Slowloris Pattern
+        print("\n🐌 Phase 4: Slowloris Pattern")
         self.simulate_slowloris(duration=45, connections=25)
         
         await asyncio.sleep(15)
@@ -206,13 +204,12 @@ class AttackSimulator:
         print("Check the Aurora Shield dashboard at http://localhost:8080")
 
 if __name__ == "__main__":
-    simulator = AttackSimulator()
+    simulator = ClientSimulator()
     
     # Wait for Aurora Shield to be ready
     print("⏳ Waiting for Aurora Shield to be ready...")
     for attempt in range(30):
         try:
-            # Check if the load balancer is responding
             response = requests.get(f"{simulator.base_url}/health", timeout=5)
             if response.status_code == 200:
                 print("✅ Aurora Shield is ready!")

@@ -81,10 +81,10 @@ open http://localhost:8080
 # Login: admin/admin123
 ```
 
-### Run Attack Simulation
+### Run Client Simulation
 ```bash
-# Automated attack simulation
-docker-compose run --rm attack-simulator
+# Automated client simulation
+docker-compose run --rm client
 
 # Or use dashboard buttons for manual testing
 ```
@@ -103,7 +103,7 @@ aurora_shield/
 docker/
 ├── Dockerfile              # Aurora Shield container
 ├── docker-compose.yml      # Complete environment
-├── attack_simulator.py     # Threat simulation
+├── client.py     # Client simulator (formerly attack_simulator)
 └── monitoring/             # ELK + Grafana configs
 ```
 

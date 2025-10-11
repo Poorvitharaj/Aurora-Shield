@@ -5,6 +5,9 @@
 echo "🛡️  Aurora Shield - INFOTHON 5.0 Docker Demo Setup"
 echo "=================================================="
 
+# Change to the root directory where docker-compose.yml is located
+cd "$(dirname "$0")/.."
+
 # Check if Docker is installed
 if ! command -v docker &> /dev/null; then
     echo "❌ Docker is not installed. Please install Docker first."
@@ -23,81 +26,69 @@ echo "✅ Docker and Docker Compose are installed"
 # Create logs directory
 mkdir -p logs
 
-# Ensure old networks do not conflict: remove if existing and recreate as 'as_aurora-net' with desired subnet
-echo "Checking for and removing any existing networks 'aurora-net' or 'as_aurora-net'..."
-if docker network inspect aurora-net > /dev/null 2>&1; then
-    echo "Found existing 'aurora-net' - removing to avoid conflicts..."
-    docker network rm aurora-net || true
+# Ensure the external network exists for docker-compose
+echo "Checking for required external network 'as_aurora-net'..."
+if ! docker network inspect as_aurora-net > /dev/null 2>&1; then
+    echo "Creating external network 'as_aurora-net'..."
+    docker network create --driver bridge as_aurora-net || {
+        echo "❌ Failed to create 'as_aurora-net'. Please check Docker network settings."
+        exit 1
+    }
+    echo "✅ External network 'as_aurora-net' created successfully"
+else
+    echo "✅ External network 'as_aurora-net' already exists"
 fi
-if docker network inspect as_aurora-net > /dev/null 2>&1; then
-    echo "Found existing 'as_aurora-net' - removing to avoid conflicts..."
-    docker network rm as_aurora-net || true
-fi
-echo "Creating 'as_aurora-net' (let Docker assign the address pool)..."
-docker network create --driver bridge as_aurora-net || {
-    echo "❌ Failed to create 'as_aurora-net'. Please check Docker network settings."
-    exit 1
-}
 
 # Stop any existing containers
 echo "🧹 Stopping any existing containers..."
-docker-compose down -v
+docker-compose stop
+docker-compose rm -f
+
+echo "✅ Containers stopped and removed. Recreating environment now..."
 
 # Build the Aurora Shield image
-echo "🔨 Building Aurora Shield Docker image..."
-docker-compose build
+echo "🔨 Building Aurora Shield Docker image (pulling newer base images when available)..."
+docker-compose build --pull
 
 # Start the complete environment
 echo "🚀 Starting Aurora Shield Demo Environment..."
-docker-compose up -d
+docker-compose up -d --remove-orphans
 
-# Wait for services to be ready
-echo "⏳ Waiting for services to start..."
-sleep 30
+# Wait for services to be ready with skip option
+echo "⏳ Waiting 30 seconds for services to start..."
+echo "Press Ctrl+C to skip waiting..."
+sleep 30 &
+wait $!
 
-# Check service health
-echo "🔍 Checking service health..."
+# Simple verification
+echo
+echo "🔎 Verifying services..."
+echo "-- Running containers:"
+docker-compose ps
 
-services=(
-    "http://localhost:8080:Aurora Shield Dashboard"
-    "http://localhost:80:Protected Web Application"
-    "http://localhost:8090:Load Balancer"
-    "http://localhost:5601:Kibana"
-    "http://localhost:3000:Grafana (admin/admin)"
-    "http://localhost:9090:Prometheus"
-)
-
-for service in "${services[@]}"; do
-    url=$(echo $service | cut -d: -f1-2)
-    name=$(echo $service | cut -d: -f3-)
-    
-    if curl -s -f "$url" > /dev/null; then
-        echo "✅ $name: $url"
-    else
-        echo "⚠️  $name: $url (still starting...)"
-    fi
-done
-
-echo ""
+echo
+echo "✅ Setup complete! All services have been started."
+echo
 echo "🎉 Aurora Shield Demo Environment is ready!"
-echo ""
-echo "📊 Access Points:"
-echo "   Aurora Shield Dashboard: http://localhost:8080"
-echo "   Login: admin/admin123 or user/user123"
-echo ""
-echo "   Protected Web App: http://localhost:80"
-echo "   Load Balancer: http://localhost:8090"
-echo ""
-echo "📈 Monitoring:"
-echo "   Kibana (Logs): http://localhost:5601"
-echo "   Grafana (Metrics): http://localhost:3000 (admin/admin)"
-echo "   Prometheus: http://localhost:9090"
-echo ""
-echo "🚨 To start attack simulation:"
-echo "   docker-compose run --rm attack-simulator"
-echo ""
-echo "🛑 To stop everything:"
-echo "   docker-compose down"
-echo ""
-echo "📋 To view logs:"
-echo "   docker-compose logs -f aurora-shield"
+echo
+echo "📊 Main Access Points:"
+echo "   🛡️  Aurora Shield Dashboard: http://localhost:8080"
+echo "   🌐  Service Management Dashboard: python service_dashboard.py (then http://localhost:5000)"
+echo "   🔐  Login: admin/admin123 or user/user123"
+echo
+echo "   🏠  Protected Web App: http://localhost:80"
+echo "   ⚖️  Load Balancer: http://localhost:8090"
+echo
+echo "📈 Monitoring Stack:"
+echo "   📊  Kibana (Logs): http://localhost:5601"
+echo "   📈  Grafana (Metrics): http://localhost:3000 (admin/admin)"
+echo "   🎯  Prometheus: http://localhost:9090"
+echo
+echo "🚨 Traffic Simulation:"
+echo "   docker-compose run --rm client"
+echo "   OR use the Service Management Dashboard"
+echo
+echo "🛑 Management Commands:"
+echo "   Stop everything: docker-compose down"
+echo "   View logs: docker-compose logs -f [service-name]"
+echo "   Service dashboard: python service_dashboard.py"
