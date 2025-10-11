@@ -35,16 +35,43 @@ services:
       - aurora-net
     restart: unless-stopped
 
+  # Second CDN Service (CDN-West)
+  demo-webapp-cdn2:
+    image: nginx:alpine
+    ports:
+      - "8081:80"
+    volumes:
+      - ./docker/demo-app:/usr/share/nginx/html
+      - ./docker/nginx-cdn2.conf:/etc/nginx/conf.d/default.conf
+    networks:
+      - aurora-net
+    restart: unless-stopped
+
+  # Third CDN Service (CDN-Europe)
+  demo-webapp-cdn3:
+    image: nginx:alpine
+    ports:
+      - "8082:80"
+    volumes:
+      - ./docker/demo-app:/usr/share/nginx/html
+      - ./docker/nginx-cdn3.conf:/etc/nginx/conf.d/default.conf
+    networks:
+      - aurora-net
+    restart: unless-stopped
+
   # Load Balancer (Entry Point)
   load-balancer:
     image: nginx:alpine
     ports:
       - "8090:80"
     volumes:
-      - ./docker/lb-nginx.conf:/etc/nginx/nginx.conf
+      - ./docker/lb-ui-nginx.conf:/etc/nginx/nginx.conf
+      - ./templates/load_balancer.html:/usr/share/nginx/html/load_balancer.html
+      - ./templates/load_balancer.html:/usr/share/nginx/html/index.html
     depends_on:
-      - aurora-shield
       - demo-webapp
+      - demo-webapp-cdn2
+      - demo-webapp-cdn3
     networks:
       - aurora-net
     restart: unless-stopped
