@@ -153,10 +153,9 @@ services:
 
 networks:
   aurora-net:
+    name: as_aurora-net
     driver: bridge
-    ipam:
-      config:
-        - subnet: 172.20.0.0/16
+    # Let Docker auto-assign the network's address pool to avoid overlaps
 
 volumes:
   elasticsearch-data:

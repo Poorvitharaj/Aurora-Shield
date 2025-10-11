@@ -23,6 +23,22 @@ echo "✅ Docker and Docker Compose are installed"
 # Create logs directory
 mkdir -p logs
 
+# Ensure old networks do not conflict: remove if existing and recreate as 'as_aurora-net' with desired subnet
+echo "Checking for and removing any existing networks 'aurora-net' or 'as_aurora-net'..."
+if docker network inspect aurora-net > /dev/null 2>&1; then
+    echo "Found existing 'aurora-net' - removing to avoid conflicts..."
+    docker network rm aurora-net || true
+fi
+if docker network inspect as_aurora-net > /dev/null 2>&1; then
+    echo "Found existing 'as_aurora-net' - removing to avoid conflicts..."
+    docker network rm as_aurora-net || true
+fi
+echo "Creating 'as_aurora-net' (let Docker assign the address pool)..."
+docker network create --driver bridge as_aurora-net || {
+    echo "❌ Failed to create 'as_aurora-net'. Please check Docker network settings."
+    exit 1
+}
+
 # Stop any existing containers
 echo "🧹 Stopping any existing containers..."
 docker-compose down -v
