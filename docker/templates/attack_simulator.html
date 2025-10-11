@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aurora Shield - Attack Simulator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+        
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .status-panel {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .stat-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border-left: 4px solid #007bff;
+        }
+        
+        .stat-value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #007bff;
+            margin-bottom: 5px;
+        }
+        
+        .stat-label {
+            color: #666;
+            font-size: 0.9em;
+        }
+        
+        .attack-panel {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        
+        .attack-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+        
+        .attack-card {
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            padding: 20px;
+            transition: all 0.3s ease;
+        }
+        
+        .attack-card:hover {
+            border-color: #007bff;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0,123,255,0.2);
+        }
+        
+        .attack-card.http-flood {
+            border-color: #dc3545;
+        }
+        
+        .attack-card.slowloris {
+            border-color: #ffc107;
+        }
+        
+        .attack-card.normal {
+            border-color: #28a745;
+        }
+        
+        .attack-title {
+            font-size: 1.3em;
+            font-weight: bold;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+        }
+        
+        .attack-icon {
+            font-size: 1.5em;
+            margin-right: 10px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+        
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+        }
+        
+        .btn-primary {
+            background: #007bff;
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background: #0056b3;
+        }
+        
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            background: #c82333;
+        }
+        
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+        
+        .btn-success:hover {
+            background: #1e7e34;
+        }
+        
+        .controls-panel {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        
+        .controls-panel .btn {
+            margin: 0 10px;
+            min-width: 120px;
+        }
+        
+        .active-attacks {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 5px;
+            padding: 10px;
+            margin-top: 15px;
+        }
+        
+        .target-info {
+            background: #e3f2fd;
+            border-radius: 5px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .target-info h3 {
+            color: #1976d2;
+            margin-bottom: 10px;
+        }
+        
+        .target-url {
+            font-family: monospace;
+            background: #f5f5f5;
+            padding: 5px 10px;
+            border-radius: 3px;
+            margin: 5px 0;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        .attacking {
+            animation: pulse 2s infinite;
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        
+        .status-active {
+            background: #28a745;
+            box-shadow: 0 0 10px #28a745;
+        }
+        
+        .status-inactive {
+            background: #6c757d;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🛡️ Aurora Shield Attack Simulator</h1>
+            <p>Configure and launch various attack patterns to test Aurora Shield's protection capabilities</p>
+        </div>
+        
+        <div class="target-info">
+            <h3>🎯 Target Information</h3>
+            <div><strong>Aurora Shield:</strong> <span class="target-url" id="aurora-url">Loading...</span></div>
+            <div><strong>Load Balancer:</strong> <span class="target-url" id="lb-url">Loading...</span></div>
+        </div>
+        
+        <div class="status-panel">
+            <h2>📊 Attack Statistics</h2>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value" id="total-requests">0</div>
+                    <div class="stat-label">Total Requests</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="successful-requests">0</div>
+                    <div class="stat-label">Successful</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="blocked-requests">0</div>
+                    <div class="stat-label">Blocked</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="failed-requests">0</div>
+                    <div class="stat-label">Failed</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="request-rate">0</div>
+                    <div class="stat-label">Req/sec</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="active-attacks">0</div>
+                    <div class="stat-label">Active Attacks</div>
+                </div>
+            </div>
+            <div class="active-attacks" id="active-attacks-info" style="display: none;">
+                <strong>Active Attack Types:</strong> <span id="attack-types"></span>
+            </div>
+        </div>
+        
+        <div class="attack-panel">
+            <h2>⚔️ Attack Configurations</h2>
+            <div class="attack-grid">
+                <!-- HTTP Flood Attack -->
+                <div class="attack-card http-flood">
+                    <div class="attack-title">
+                        <span class="attack-icon">🚨</span>
+                        HTTP Flood Attack
+                    </div>
+                    <p>High-volume HTTP requests to overwhelm the target server</p>
+                    
+                    <div class="form-group">
+                        <label for="flood-rate">Requests per Second:</label>
+                        <input type="number" id="flood-rate" value="50" min="1" max="1000">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="flood-duration">Duration (seconds):</label>
+                        <input type="number" id="flood-duration" value="30" min="5" max="300">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="flood-target">Target:</label>
+                        <select id="flood-target">
+                            <option value="aurora">Aurora Shield (Direct)</option>
+                            <option value="lb">Load Balancer (Intercepted)</option>
+                        </select>
+                    </div>
+                    
+                    <button class="btn btn-danger" onclick="startAttack('http_flood')">
+                        Launch HTTP Flood
+                    </button>
+                </div>
+                
+                <!-- Slowloris Attack -->
+                <div class="attack-card slowloris">
+                    <div class="attack-title">
+                        <span class="attack-icon">🐌</span>
+                        Slowloris Attack
+                    </div>
+                    <p>Slow connection exhaustion attack to tie up server resources</p>
+                    
+                    <div class="form-group">
+                        <label for="slow-connections">Concurrent Connections:</label>
+                        <input type="number" id="slow-connections" value="20" min="1" max="100">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="slow-duration">Duration (seconds):</label>
+                        <input type="number" id="slow-duration" value="60" min="10" max="300">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="slow-target">Target:</label>
+                        <select id="slow-target">
+                            <option value="aurora">Aurora Shield (Direct)</option>
+                            <option value="lb">Load Balancer (Intercepted)</option>
+                        </select>
+                    </div>
+                    
+                    <button class="btn btn-danger" onclick="startAttack('slowloris')">
+                        Launch Slowloris
+                    </button>
+                </div>
+                
+                <!-- Normal Traffic -->
+                <div class="attack-card normal">
+                    <div class="attack-title">
+                        <span class="attack-icon">🌐</span>
+                        Normal Traffic
+                    </div>
+                    <p>Simulate legitimate user traffic for baseline testing</p>
+                    
+                    <div class="form-group">
+                        <label for="normal-rate">Requests per Second:</label>
+                        <input type="number" id="normal-rate" value="2" min="1" max="20">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="normal-duration">Duration (seconds):</label>
+                        <input type="number" id="normal-duration" value="120" min="30" max="600">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="normal-target">Target:</label>
+                        <select id="normal-target">
+                            <option value="aurora">Aurora Shield (Direct)</option>
+                            <option value="lb">Load Balancer (Intercepted)</option>
+                        </select>
+                    </div>
+                    
+                    <button class="btn btn-success" onclick="startAttack('normal')">
+                        Start Normal Traffic
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="controls-panel">
+            <h2>🎮 Global Controls</h2>
+            <button class="btn btn-danger" onclick="stopAllAttacks()">
+                🛑 Stop All Attacks
+            </button>
+            <button class="btn btn-primary" onclick="resetStats()">
+                🔄 Reset Statistics
+            </button>
+            <button class="btn btn-primary" onclick="refreshStatus()">
+                📊 Refresh Status
+            </button>
+        </div>
+    </div>
+    
+    <script>
+        let statusInterval;
+        
+        // Start status updates
+        window.onload = function() {
+            refreshStatus();
+            statusInterval = setInterval(refreshStatus, 2000);
+        };
+        
+        function refreshStatus() {
+            fetch('/api/status')
+                .then(response => response.json())
+                .then(data => {
+                    updateStats(data.statistics);
+                    updateActiveAttacks(data.active_attacks, data.attack_types);
+                    updateTargetUrls(data.aurora_url, data.lb_url);
+                })
+                .catch(error => console.error('Error fetching status:', error));
+        }
+        
+        function updateStats(stats) {
+            document.getElementById('total-requests').textContent = stats.total_requests || 0;
+            document.getElementById('successful-requests').textContent = stats.successful_requests || 0;
+            document.getElementById('blocked-requests').textContent = stats.blocked_requests || 0;
+            document.getElementById('failed-requests').textContent = stats.failed_requests || 0;
+            document.getElementById('request-rate').textContent = (stats.request_rate || 0).toFixed(1);
+        }
+        
+        function updateActiveAttacks(count, types) {
+            document.getElementById('active-attacks').textContent = count;
+            
+            const indicator = document.querySelector('.status-indicator') || createStatusIndicator();
+            indicator.className = `status-indicator ${count > 0 ? 'status-active' : 'status-inactive'}`;
+            
+            const activeInfo = document.getElementById('active-attacks-info');
+            if (count > 0) {
+                document.getElementById('attack-types').textContent = types.join(', ');
+                activeInfo.style.display = 'block';
+                document.body.classList.add('attacking');
+            } else {
+                activeInfo.style.display = 'none';
+                document.body.classList.remove('attacking');
+            }
+        }
+        
+        function updateTargetUrls(auroraUrl, lbUrl) {
+            document.getElementById('aurora-url').textContent = auroraUrl;
+            document.getElementById('lb-url').textContent = lbUrl;
+        }
+        
+        function createStatusIndicator() {
+            const indicator = document.createElement('span');
+            indicator.className = 'status-indicator status-inactive';
+            document.querySelector('.stat-label').appendChild(indicator);
+            return indicator;
+        }
+        
+        function startAttack(type) {
+            let config = {};
+            
+            if (type === 'http_flood') {
+                config = {
+                    rate: parseInt(document.getElementById('flood-rate').value),
+                    duration: parseInt(document.getElementById('flood-duration').value),
+                    target: document.getElementById('flood-target').value
+                };
+            } else if (type === 'slowloris') {
+                config = {
+                    connections: parseInt(document.getElementById('slow-connections').value),
+                    duration: parseInt(document.getElementById('slow-duration').value),
+                    target: document.getElementById('slow-target').value
+                };
+            } else if (type === 'normal') {
+                config = {
+                    rate: parseInt(document.getElementById('normal-rate').value),
+                    duration: parseInt(document.getElementById('normal-duration').value),
+                    target: document.getElementById('normal-target').value
+                };
+            }
+            
+            fetch('/api/start_attack', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({type: type, config: config})
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert(`✅ ${data.message}`);
+                } else {
+                    alert(`❌ Error: ${data.error}`);
+                }
+            })
+            .catch(error => {
+                console.error('Error starting attack:', error);
+                alert('❌ Failed to start attack');
+            });
+        }
+        
+        function stopAllAttacks() {
+            fetch('/api/stop_all', {method: 'POST'})
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        alert(`✅ ${data.message}`);
+                    }
+                })
+                .catch(error => {
+                    console.error('Error stopping attacks:', error);
+                    alert('❌ Failed to stop attacks');
+                });
+        }
+        
+        function resetStats() {
+            fetch('/api/reset_stats', {method: 'POST'})
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        alert('✅ Statistics reset successfully');
+                        refreshStatus();
+                    }
+                })
+                .catch(error => {
+                    console.error('Error resetting stats:', error);
+                    alert('❌ Failed to reset statistics');
+                });
+        }
+    </script>
+</body>
+</html>

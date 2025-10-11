@@ -93,9 +93,10 @@ echo    📊  Kibana (Logs): http://localhost:5601
 echo    📈  Grafana (Metrics): http://localhost:3000 (admin/admin)
 echo    🎯  Prometheus: http://localhost:9090
 echo.
-echo 🚨 Traffic Simulation:
-echo    docker-compose run --rm client
-echo    OR use the Service Management Dashboard
+echo ⚔️  Attack Simulation:
+echo    🌐  Attack Simulator Web Interface: http://localhost:5001
+echo    💥  Configure attacks, set request rates, target selection
+echo    📊  Real-time attack statistics and monitoring
 echo.
 echo 🛑 Management Commands:
 echo    Stop everything: docker-compose down

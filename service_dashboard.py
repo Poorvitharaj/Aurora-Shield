@@ -64,6 +64,12 @@ SERVICES = {
         'port': 6379,
         'health_endpoint': None,  # TCP check only
         'description': 'Caching and session storage'
+    },
+    'client': {
+        'name': 'Attack Simulator',
+        'port': 5001,
+        'health_endpoint': '/api/status',
+        'description': 'Web-based attack simulation interface'
     }
 }
 
