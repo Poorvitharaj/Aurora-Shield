@@ -8,13 +8,13 @@ Aurora Shield demonstrates enterprise-level DDoS protection through complete Doc
 
 ### 🏢 Production Architecture Replicated
 ```
-[Client] → [Nginx Load Balancer] → [Aurora Shield Gateway] → [Protected Web App]
-                                           ↓
-                              [Redis (Caching Layer)]
-                                           ↓
-                [Prometheus] ← [Aurora Shield Gateway] → [Elasticsearch]
-                                           ↓
-                                [Grafana]   [Kibana]
+[Client] → [Aurora Shield Gateway] → [Nginx Load Balancer] → [Protected Web App] 
+                      ↓
+            [Redis (Caching Layer)]
+                      ↓
+[Prometheus] ← [Aurora Shield Gateway] → [Elasticsearch]
+                      ↓
+            [Grafana]   [Kibana]
 ```
 
 ### 🐳 Local Docker Environment
