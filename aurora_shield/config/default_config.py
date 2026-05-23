@@ -7,6 +7,15 @@ DEFAULT_CONFIG = {
         'request_window': 60,  # seconds
         'rate_threshold': 100,  # requests per window
     },
+    'ml_anomaly_detector': {
+        'contamination': 0.05,
+        'n_estimators': 100,
+        'max_samples': 'auto',
+        'window_seconds': 10,
+        'min_training_samples': 20,
+        'warmup_minutes': 5,
+        'train_interval_seconds': 300,
+    },
     'rate_limiter': {
         'rate': 10,  # tokens per second
         'burst': 20,  # max tokens

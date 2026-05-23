@@ -41,6 +41,8 @@ class WebDashboard:
         self.app.secret_key = os.getenv('DASHBOARD_SECRET_KEY', 'aurora-shield-infothon-2024-secret-key')
         self.shield_manager = shield_manager
         self.users = DEFAULT_USERS
+        self.recent_attacks = []
+        self.max_recent_attacks = 25
         self._setup_routes()
 
     def _check_auth(self):
@@ -78,7 +80,11 @@ class WebDashboard:
                 else:
                     flash('Invalid credentials. Please try again.', 'error')
             
-            return render_template_string(self._get_login_template())
+            response = Response(render_template_string(self._get_login_template()))
+            response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+            response.headers['Pragma'] = 'no-cache'
+            response.headers['Expires'] = '0'
+            return response
 
         @self.app.route('/logout')
         def logout():
@@ -159,7 +165,11 @@ class WebDashboard:
             """Enhanced main dashboard with real-time monitoring."""
             if not self._check_auth():
                 return redirect(url_for('login'))
-            return render_template_string(self._get_dashboard_template())
+            response = Response(render_template_string(self._get_dashboard_template()))
+            response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+            response.headers['Pragma'] = 'no-cache'
+            response.headers['Expires'] = '0'
+            return response
 
         @self.app.route('/api/dashboard/simulate', methods=['POST'])
         def simulate_attack():
@@ -172,6 +182,10 @@ class WebDashboard:
             
             try:
                 attack_type = request.json.get('type', 'http_flood') if request.is_json else 'http_flood'
+                simulated_ips = []
+                simulated_requests = 0
+                max_simulated_requests = 300
+                blocked_count = 0
                 
                 if attack_type == 'distributed':
                     result = self.shield_manager.attack_simulator.simulate_distributed_attack(
@@ -179,27 +193,100 @@ class WebDashboard:
                         bot_count=50,
                         duration=10
                     )
+                    simulated_ips = result.get('bot_ips', [])
+                    simulated_requests = min(result.get('total_requests', 0), max_simulated_requests)
                 elif attack_type == 'slowloris':
                     result = self.shield_manager.attack_simulator.simulate_slowloris(
                         target='test_endpoint',
                         duration=10
                     )
+                    simulated_ips = [f"10.0.{i // 255}.{i % 255}" for i in range(result.get('connections', 0))][:50]
+                    simulated_requests = min(result.get('connections', 0) * 2, max_simulated_requests)
                 else:
                     result = self.shield_manager.attack_simulator.simulate_http_flood(
                         target='test_endpoint',
                         requests_per_second=100,
                         duration=10
                     )
+                    simulated_ips = result.get('attacking_ips', [])
+                    simulated_requests = min(result.get('requests_sent', 0), max_simulated_requests)
+
+                if simulated_ips and simulated_requests > 0:
+                    for i in range(simulated_requests):
+                        ip = simulated_ips[i % len(simulated_ips)]
+                        response = self.shield_manager.process_request({
+                            'ip': ip,
+                            'timestamp': time.time(),
+                            'path': '/simulate',
+                            'method': 'GET'
+                        })
+                        if not response.get('allowed', True):
+                            blocked_count += 1
+                            self.recent_attacks.append({
+                                'type': attack_type,
+                                'ip': ip,
+                                'blocked': True,
+                                'reason': response.get('reason', 'blocked'),
+                                'timestamp': datetime.now().isoformat()
+                            })
                 
                 return jsonify({
                     'status': 'success',
                     'message': f'{attack_type.title()} attack simulation completed',
+                    'simulated_requests': simulated_requests,
+                    'blocked_requests': blocked_count,
                     'result': result
                 })
                 
             except Exception as e:
                 logger.error(f"Error simulating attack: {e}")
                 return jsonify({'error': 'Failed to simulate attack'}), 500
+
+        @self.app.route('/api/dashboard/seed', methods=['POST'])
+        def seed_dashboard():
+            """Generate synthetic traffic to populate dashboard stats."""
+            if not self._check_auth():
+                return jsonify({'error': 'Authentication required'}), 401
+
+            if session.get('role') != 'admin':
+                return jsonify({'error': 'Admin privileges required'}), 403
+
+            try:
+                burst_ips = [
+                    '198.51.100.10',
+                    '198.51.100.11',
+                    '198.51.100.12'
+                ]
+                total_requests = 400
+                blocked_count = 0
+
+                for i in range(total_requests):
+                    ip = burst_ips[i % len(burst_ips)]
+                    response = self.shield_manager.process_request({
+                        'ip': ip,
+                        'timestamp': time.time(),
+                        'path': '/seed',
+                        'method': 'GET'
+                    })
+                    if not response.get('allowed', True):
+                        blocked_count += 1
+                        self.recent_attacks.append({
+                            'type': 'seed_traffic',
+                            'ip': ip,
+                            'blocked': True,
+                            'reason': response.get('reason', 'blocked'),
+                            'timestamp': datetime.now().isoformat()
+                        })
+
+                return jsonify({
+                    'status': 'success',
+                    'message': 'Dashboard populated with synthetic traffic',
+                    'simulated_requests': total_requests,
+                    'blocked_requests': blocked_count
+                })
+            except Exception as e:
+                logger.error(f"Error seeding dashboard: {e}")
+                return jsonify({'error': 'Failed to populate dashboard'}), 500
 
         @self.app.route('/api/dashboard/reset', methods=['POST'])
         def reset_stats():
@@ -288,7 +375,7 @@ class WebDashboard:
     
     def _get_recent_attacks(self):
         """Get recent attack information."""
-        return [
+        return self.recent_attacks[-self.max_recent_attacks:]
             {
                 'timestamp': '2024-01-20 15:30:45',
                 'type': 'HTTP Flood',
@@ -781,6 +868,7 @@ class WebDashboard:
 
                 .tab-content.active {
                     display: block;
+                    margin-top: 30px;
                 }
 
                 .controls-section {
@@ -962,27 +1050,33 @@ class WebDashboard:
                     <nav>
                         <ul class="nav-menu">
                             <li class="nav-item">
-                                <a href="#" class="nav-link active" onclick="showTab('dashboard')">
+                                <a href="#" class="nav-link active" onclick="showTab('dashboard', this)">
                                     <i class="fas fa-chart-line"></i>
                                     Dashboard
                                 </a>
                             </li>
                             <li class="nav-item">
-                                <a href="#" class="nav-link" onclick="showTab('attacks')">
+                                <a href="#" class="nav-link" onclick="showTab('attacks', this)">
                                     <i class="fas fa-shield-virus"></i>
                                     Attack Monitor
                                 </a>
                             </li>
                             <li class="nav-item">
-                                <a href="#" class="nav-link" onclick="showTab('performance')">
+                                <a href="#" class="nav-link" onclick="showTab('performance', this)">
                                     <i class="fas fa-tachometer-alt"></i>
                                     Performance
                                 </a>
                             </li>
                             <li class="nav-item">
-                                <a href="#" class="nav-link" onclick="showTab('settings')">
+                                <a href="#" class="nav-link" onclick="showTab('settings', this)">
                                     <i class="fas fa-cog"></i>
                                     Settings
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="#" class="nav-link" onclick="showTab('ml_anomalies', this)">
+                                    <i class="fas fa-brain"></i>
+                                    Anomaly ML
                                 </a>
                             </li>
                         </ul>
@@ -1037,11 +1131,11 @@ class WebDashboard:
 
                             <div class="stat-card">
                                 <div class="stat-header">
-                                    <span class="stat-title">Response Time</span>
-                                    <i class="fas fa-tachometer-alt stat-icon"></i>
+                                    <span class="stat-title">Anomalies</span>
+                                    <i class="fas fa-brain stat-icon"></i>
                                 </div>
-                                <div class="stat-value" id="response-time">45ms</div>
-                                <div class="stat-change">Optimal performance</div>
+                                <div class="stat-value" id="ml-anomalies">--</div>
+                                <div class="stat-change">ML detections</div>
                             </div>
                         </div>
 
@@ -1071,19 +1165,104 @@ class WebDashboard:
                             <div class="activity-log" id="attack-log">
                                 <div class="log-entry">
                                     <div class="log-content">
-                                        <div><strong>HTTP Flood Attack</strong></div>
-                                        <div style="font-size: 0.9rem; color: #94a3b8;">Source: 192.168.1.100</div>
+                                        <div><strong>No recent attacks</strong></div>
+                                        <div style="font-size: 0.9rem; color: #94a3b8;">Run a simulation to populate this log.</div>
                                     </div>
-                                    <div class="log-type blocked">Blocked</div>
-                                    <div class="log-timestamp">2 min ago</div>
+                                    <div class="log-type allowed">Idle</div>
+                                    <div class="log-timestamp">--</div>
                                 </div>
-                                <div class="log-entry">
-                                    <div class="log-content">
-                                        <div><strong>Slowloris Attack</strong></div>
-                                        <div style="font-size: 0.9rem; color: #94a3b8;">Source: 10.0.0.50</div>
-                                    </div>
-                                    <div class="log-type blocked">Blocked</div>
-                                    <div class="log-timestamp">5 min ago</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="ml_anomalies-tab" class="tab-content">
+                        <div style="margin-bottom: 30px;">
+                            <h2 style="color: #e2e8f0; margin-bottom: 20px; display: flex; align-items: center; gap: 10px;">
+                                <i class="fas fa-brain"></i> Machine Learning Anomaly Detection
+                            </h2>
+                        </div>
+
+                        <div class="stats-grid">
+                            <div class="stat-card" style="border-left: 4px solid #667eea;">
+                                <div class="stat-header">
+                                    <span class="stat-title">Model Status</span>
+                                    <i class="fas fa-check stat-icon"></i>
+                                </div>
+                                <div class="stat-value" id="ml-model-status">WARMUP</div>
+                                <div class="stat-change">Ready to detect anomalies</div>
+                            </div>
+
+                            <div class="stat-card" style="border-left: 4px solid #f59e0b;">
+                                <div class="stat-header">
+                                    <span class="stat-title">Current Anomaly Score</span>
+                                    <i class="fas fa-wave-square stat-icon"></i>
+                                </div>
+                                <div class="stat-value" id="ml-current-score">0.0</div>
+                                <div class="stat-change" id="ml-score-status">Normal activity</div>
+                            </div>
+
+                            <div class="stat-card" style="border-left: 4px solid #10b981;">
+                                <div class="stat-header">
+                                    <span class="stat-title">Anomalies Detected</span>
+                                    <i class="fas fa-exclamation-circle stat-icon"></i>
+                                </div>
+                                <div class="stat-value" id="ml-total-anomalies">0</div>
+                                <div class="stat-change">Total detections</div>
+                            </div>
+
+                            <div class="stat-card" style="border-left: 4px solid #3b82f6;">
+                                <div class="stat-header">
+                                    <span class="stat-title">Total Checks</span>
+                                    <i class="fas fa-clipboard-list stat-icon"></i>
+                                </div>
+                                <div class="stat-value" id="ml-total-checks">0</div>
+                                <div class="stat-change">Requests analyzed</div>
+                            </div>
+
+                            <div class="stat-card" style="border-left: 4px solid #8b5cf6;">
+                                <div class="stat-header">
+                                    <span class="stat-title">Training Buffer</span>
+                                    <i class="fas fa-database stat-icon"></i>
+                                </div>
+                                <div class="stat-value" id="ml-training-buffer">0</div>
+                                <div class="stat-change">Samples buffered</div>
+                            </div>
+
+                            <div class="stat-card" style="border-left: 4px solid #ec4899;">
+                                <div class="stat-header">
+                                    <span class="stat-title">Detection Rate</span>
+                                    <i class="fas fa-percent stat-icon"></i>
+                                </div>
+                                <div class="stat-value" id="ml-detection-rate">0%</div>
+                                <div class="stat-change">Anomalies / Total checks</div>
+                            </div>
+                        </div>
+
+                        <div class="chart-container">
+                            <h3 class="chart-title">📊 Anomaly Score Trend</h3>
+                            <div class="chart-wrapper">
+                                <canvas id="mlScoreChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="chart-container">
+                            <h3 class="chart-title">🔍 ML Detector Configuration</h3>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; padding: 20px;">
+                                <div style="background: rgba(102, 126, 234, 0.08); border: 1px solid rgba(102, 126, 234, 0.3); border-radius: 8px; padding: 15px;">
+                                    <div style="color: #94a3b8; font-size: 0.9rem; margin-bottom: 8px;">Algorithm</div>
+                                    <div style="font-size: 1.1rem; font-weight: bold; color: #e2e8f0;">IsolationForest</div>
+                                </div>
+                                <div style="background: rgba(102, 126, 234, 0.08); border: 1px solid rgba(102, 126, 234, 0.3); border-radius: 8px; padding: 15px;">
+                                    <div style="color: #94a3b8; font-size: 0.9rem; margin-bottom: 8px;">Contamination Rate</div>
+                                    <div style="font-size: 1.1rem; font-weight: bold; color: #e2e8f0;">5%</div>
+                                </div>
+                                <div style="background: rgba(102, 126, 234, 0.08); border: 1px solid rgba(102, 126, 234, 0.3); border-radius: 8px; padding: 15px;">
+                                    <div style="color: #94a3b8; font-size: 0.9rem; margin-bottom: 8px;">Window Size</div>
+                                    <div style="font-size: 1.1rem; font-weight: bold; color: #e2e8f0;">10 Seconds</div>
+                                </div>
+                                <div style="background: rgba(102, 126, 234, 0.08); border: 1px solid rgba(102, 126, 234, 0.3); border-radius: 8px; padding: 15px;">
+                                    <div style="color: #94a3b8; font-size: 0.9rem; margin-bottom: 8px;">Min Training Samples</div>
+                                    <div style="font-size: 1.1rem; font-weight: bold; color: #e2e8f0;">20</div>
                                 </div>
                             </div>
                         </div>
@@ -1118,6 +1297,9 @@ class WebDashboard:
                             <button class="btn btn-success" onclick="resetStats()">
                                 <i class="fas fa-refresh"></i> Reset Statistics
                             </button>
+                            <button class="btn btn-warning" onclick="seedDashboard()">
+                                <i class="fas fa-seedling"></i> Populate Dashboard
+                            </button>
                             <button class="btn btn-primary" onclick="exportConfig()">
                                 <i class="fas fa-download"></i> Export Config
                             </button>
@@ -1144,25 +1326,29 @@ class WebDashboard:
             </div>
 
             <script>
+                let mlChart;
                 let trafficChart;
+                let mlScoreData = [];
                 let statsData = [];
 
-                function showTab(tabName) {
+                function showTab(tabName, linkEl) {
                     // Hide all tabs
                     document.querySelectorAll('.tab-content').forEach(tab => {
                         tab.classList.remove('active');
                     });
-                    
+
                     // Remove active class from all nav links
                     document.querySelectorAll('.nav-link').forEach(link => {
                         link.classList.remove('active');
                     });
-                    
+
                     // Show selected tab
                     document.getElementById(tabName + '-tab').classList.add('active');
-                    
+
                     // Add active class to clicked nav link
-                    event.target.classList.add('active');
+                    if (linkEl) {
+                        linkEl.classList.add('active');
+                    }
                 }
 
                 function updateStats() {
@@ -1173,7 +1359,7 @@ class WebDashboard:
                                 console.error('Stats error:', data.error);
                                 return;
                             }
-                            
+
                             // Update main stats
                             document.getElementById('total-requests').textContent = data.total_requests || 0;
                             document.getElementById('blocked-requests').textContent = data.blocked_requests || 0;
@@ -1199,6 +1385,48 @@ class WebDashboard:
                                     threatStatus.style.color = '#10b981';
                             }
                             
+                            // Update ML anomaly stats
+                            if (data.ml_anomaly_detector) {
+                                const ml = data.ml_anomaly_detector;
+                                const anomalyCount = ml.anomalies_detected || 0;
+                                const score = ml.anomaly_score ?? null;
+                                const totalChecks = ml.total_checks || 0;
+                                const hasData = totalChecks > 0;
+                                const detectionRate = hasData ? ((anomalyCount / totalChecks) * 100).toFixed(1) : null;
+
+                                // Update dashboard Anomalies card
+                                document.getElementById('ml-anomalies').textContent = hasData ? anomalyCount : '--';
+
+                                // Update anomaly detection tab
+                                document.getElementById('ml-model-status').textContent = ml.model_ready ? 'ACTIVE' : 'WARMUP';
+                                document.getElementById('ml-current-score').textContent = score === null ? '--' : score.toFixed(2);
+                                document.getElementById('ml-total-anomalies').textContent = hasData ? anomalyCount : '--';
+                                document.getElementById('ml-total-checks').textContent = hasData ? totalChecks : '--';
+                                document.getElementById('ml-training-buffer').textContent = ml.training_buffer_size || 0;
+                                document.getElementById('ml-detection-rate').textContent = detectionRate === null ? '--' : detectionRate + '%';
+
+                                // Update anomaly score status in the ML tab
+                                const statusEl = document.getElementById('ml-score-status');
+                                if (statusEl) {
+                                    if (!hasData) {
+                                        statusEl.textContent = 'No data yet';
+                                        statusEl.style.color = '#94a3b8';
+                                    } else if (score > 0.8) {
+                                        statusEl.textContent = 'High anomaly detected!';
+                                        statusEl.style.color = '#ef4444';
+                                    } else if (score > 0.5) {
+                                        statusEl.textContent = 'Moderate anomaly detected';
+                                        statusEl.style.color = '#f59e0b';
+                                    } else if (score > 0.2) {
+                                        statusEl.textContent = 'Low anomaly level';
+                                        statusEl.style.color = '#3b82f6';
+                                    } else {
+                                        statusEl.textContent = 'Normal activity';
+                                        statusEl.style.color = '#10b981';
+                                    }
+                                }
+                            }
+
                             // Update performance metrics
                             if (data.performance_metrics) {
                                 document.getElementById('response-time').textContent = (data.performance_metrics.response_time_ms || 45) + 'ms';
@@ -1222,10 +1450,50 @@ class WebDashboard:
                             }
                             
                             updateChart();
+                            updateMlChart(data);
+                            updateAttackLog(data.recent_attacks || []);
                         })
                         .catch(error => {
                             console.error('Error fetching stats:', error);
                         });
+                }
+
+                function updateAttackLog(attacks) {
+                    const log = document.getElementById('attack-log');
+                    if (!log) {
+                        return;
+                    }
+
+                    if (!attacks.length) {
+                        log.innerHTML = `
+                            <div class="log-entry">
+                                <div class="log-content">
+                                    <div><strong>No recent attacks</strong></div>
+                                    <div style="font-size: 0.9rem; color: #94a3b8;">Run a simulation to populate this log.</div>
+                                </div>
+                                <div class="log-type allowed">Idle</div>
+                                <div class="log-timestamp">--</div>
+                            </div>
+                        `;
+                        return;
+                    }
+
+                    log.innerHTML = attacks.map((attack) => {
+                        const blocked = attack.blocked ? 'blocked' : 'allowed';
+                        const reason = attack.reason ? `Reason: ${attack.reason}` : '';
+                        const time = attack.timestamp ? new Date(attack.timestamp).toLocaleTimeString() : '--';
+
+                        return `
+                            <div class="log-entry">
+                                <div class="log-content">
+                                    <div><strong>${attack.type || 'attack'}</strong></div>
+                                    <div style="font-size: 0.9rem; color: #94a3b8;">Source: ${attack.ip || 'unknown'} ${reason ? '• ' + reason : ''}</div>
+                                </div>
+                                <div class="log-type ${blocked}">${blocked}</div>
+                                <div class="log-timestamp">${time}</div>
+                            </div>
+                        `;
+                    }).join('');
                 }
 
                 function updateChart() {
@@ -1286,6 +1554,58 @@ class WebDashboard:
                         trafficChart.data.datasets[0].data = statsData.map(d => d.total);
                         trafficChart.data.datasets[1].data = statsData.map(d => d.blocked);
                         trafficChart.update();
+                    }
+                }
+
+                function updateMlChart(data) {
+                    if (!mlChart && data.ml_anomaly_detector) {
+                        const mlCtx = document.getElementById('mlScoreChart').getContext('2d');
+                        mlChart = new Chart(mlCtx, {
+                            type: 'line',
+                            data: {
+                                labels: mlScoreData.map(d => d.time),
+                                datasets: [{
+                                    label: 'Anomaly Score',
+                                    data: mlScoreData.map(d => d.score),
+                                    borderColor: '#8b5cf6',
+                                    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+                                    tension: 0.4,
+                                    fill: true
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: {
+                                    legend: {
+                                        labels: {
+                                            color: '#e2e8f0'
+                                        }
+                                    }
+                                },
+                                scales: {
+                                    x: {
+                                        ticks: { color: '#94a3b8' },
+                                        grid: { color: '#374151' }
+                                    },
+                                    y: {
+                                        ticks: { color: '#94a3b8' },
+                                        grid: { color: '#374151' }
+                                    }
+                                }
+                            }
+                        });
+                    } else if (mlChart && data.ml_anomaly_detector && data.ml_anomaly_detector.anomaly_score !== undefined) {
+                        mlScoreData.push({
+                            time: new Date().toLocaleTimeString(),
+                            score: data.ml_anomaly_detector.anomaly_score || 0
+                        });
+                        if (mlScoreData.length > 10) {
+                            mlScoreData.shift();
+                        }
+                        mlChart.data.labels = mlScoreData.map(d => d.time);
+                        mlChart.data.datasets[0].data = mlScoreData.map(d => d.score);
+                        mlChart.update();
                     }
                 }
 
@@ -1370,6 +1690,25 @@ class WebDashboard:
                             console.error('Error:', error);
                             alert('Error exporting configuration: ' + error.message);
                         });
+                }
+
+                function seedDashboard() {
+                    fetch('/api/dashboard/seed', {
+                        method: 'POST'
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.error) {
+                            alert('Error: ' + data.error);
+                        } else {
+                            alert(data.message || 'Dashboard populated');
+                            updateStats();
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        alert('Error populating dashboard: ' + error.message);
+                    });
                 }
 
                 function toggleProtection() {

@@ -114,7 +114,7 @@ services:
   prometheus:
     image: prom/prometheus:latest
     ports:
-      - "9090:9090"
+      - "9091:9090"
     volumes:
       - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml
       - prometheus-data:/prometheus
@@ -161,6 +161,18 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+
+  # ML Anomaly Detector Test Runner
+  ml-test:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.ml-test
+    environment:
+      - PYTHONPATH=/app
+    networks:
+      - aurora-net
+    depends_on:
+      - aurora-shield
 
   # Client Simulator Web Interface (Always Running)
   client:

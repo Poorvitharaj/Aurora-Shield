@@ -22,7 +22,7 @@ Aurora Shield demonstrates enterprise-level DDoS protection through complete Doc
 - **Protected Web App** (Port 80) - Application being secured  
 - **Load Balancer** (Port 8090) - Traffic distribution
 - **ELK Stack** (Ports 9200, 5601) - Log analysis
-- **Grafana/Prometheus** (Ports 3000, 9090) - Metrics monitoring
+- **Grafana/Prometheus** (Ports 3000, 9091) - Metrics monitoring
 - **Attack Simulator** - Realistic threat testing
 
 ## ✨ Features
@@ -65,7 +65,7 @@ Aurora Shield demonstrates enterprise-level DDoS protection through complete Doc
 ### Prerequisites
 - Docker Desktop installed
 - 8GB+ RAM available  
-- Ports 80, 3000, 5601, 8080, 8090, 9090, 9200 free
+- Ports 80, 3000, 5601, 8080, 8090, 9091, 9200 free
 
 ### Start Complete Environment
 ```bash
@@ -115,7 +115,7 @@ docker/
 | **Protected App** | Secured application | http://localhost:80 | - |
 | **Kibana** | Log analysis | http://localhost:5601 | - |  
 | **Grafana** | Metrics visualization | http://localhost:3000 | admin/admin |
-| **Prometheus** | Metrics collection | http://localhost:9090 | - |
+| **Prometheus** | Metrics collection | http://localhost:9091 | - |
 git clone https://github.com/Anorak001/Aurora-Shield.git
 cd Aurora-Shield
 
@@ -374,3 +374,5 @@ For issues, questions, or contributions, please open an issue on GitHub.
 ---
 
 **Made with ❤️ by the Aurora Shield Team**
+
+claude --resume e003d46d-be78-4edf-b1ad-17373801bcac

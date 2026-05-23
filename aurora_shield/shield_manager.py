@@ -5,6 +5,7 @@ Main Aurora Shield manager that coordinates all components.
 import logging
 import time
 from aurora_shield.core.anomaly_detector import AnomalyDetector
+from aurora_shield.ml_anomaly_detector import TrafficAnomalyDetector
 from aurora_shield.mitigation.rate_limiter import RateLimiter
 from aurora_shield.mitigation.ip_reputation import IPReputation
 from aurora_shield.mitigation.challenge_response import ChallengeResponse
@@ -32,6 +33,7 @@ class AuroraShieldManager:
         logger.info("Initializing Aurora Shield components...")
         
         self.anomaly_detector = AnomalyDetector(self.config.get('anomaly_detector'))
+        self.ml_anomaly_detector = TrafficAnomalyDetector(self.config.get('ml_anomaly_detector'))
         self.rate_limiter = RateLimiter(self.config.get('rate_limiter'))
         self.ip_reputation = IPReputation(self.config.get('ip_reputation'))
         self.challenge_response = ChallengeResponse(self.config.get('challenge_response'))
@@ -105,6 +107,29 @@ class AuroraShieldManager:
                 'allowed': False,
                 'reason': 'Anomaly detected',
                 'layer': 'anomaly_detector'
+            }
+
+        # Layer 4: ML Anomaly Detection
+        ml_features = {
+            'requests_per_minute': self.anomaly_detector.ip_requests[ip_address].__len__() * 60 / max(self.anomaly_detector.request_window, 1),
+            'unique_ips': len(self.anomaly_detector.ip_requests),
+            'avg_payload_size': 0,
+            'error_rate': 0.0
+        }
+        is_ml_anomaly, ml_score = self.ml_anomaly_detector.predict(ml_features)
+        if is_ml_anomaly:
+            self.blocked_requests += 1
+            self.elk_integration.log_attack({
+                'ip': ip_address,
+                'type': 'ml_anomaly_detected',
+                'score': ml_score
+            })
+            self.prometheus_integration.record_attack('ml_anomaly')
+            self.ip_reputation.record_violation(ip_address, 'ml_anomaly', severity=25)
+            return {
+                'allowed': False,
+                'reason': 'ML anomaly detected',
+                'layer': 'ml_anomaly_detector'
             }
         
         # All checks passed
@@ -191,6 +216,7 @@ class AuroraShieldManager:
             'prometheus_integration': self.prometheus_integration.get_stats(),
             'threats_blocked': self.blocked_requests,
             'total_requests': self.total_requests,
+            'ml_anomaly_detector': self.ml_anomaly_detector.get_statistics(),
             'monitored_ips': self.anomaly_detector.get_statistics()['monitored_ips'],
             'uptime': time.time() - self.start_time
         }
