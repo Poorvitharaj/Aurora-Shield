@@ -1,12 +1,27 @@
 # 🛡️ Aurora Shield - INFOTHON 5.0
 
-**Real-World DDoS Protection Framework with Docker Simulation**
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](https://docker.com)
+[![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://python.org)
+[![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Status](https://img.shields.io/badge/Status-Production%20Ready-brightgreen.svg)]()
+
+> **Real-World DDoS Protection Framework with Docker Simulation**
 
 Aurora Shield demonstrates enterprise-level DDoS protection through complete Docker environment simulation. Built for INFOTHON 5.0, it replicates production deployment patterns locally without cloud costs.
+
+## ✨ What's New
+
+- 🤖 **ML Anomaly Detection** – Sophisticated attack detection powered by Isolation Forest algorithm
+- 🎨 **Professional Web Dashboard** – Real-time monitoring with modern purple theme
+- 🧪 **Integrated Test Cases** – Run tests directly from the web dashboard
+- 🐳 **Production Docker Stack** – Complete instrumentation with ELK, Prometheus, and Grafana
+
+---
 
 ## 🌍 Real-World Simulation
 
 ### 🏢 Production Architecture Replicated
+
 ```
 [Client] → [Aurora Shield Gateway] → [Nginx Load Balancer] → [Protected Web App] 
                       ↓
@@ -18,133 +33,225 @@ Aurora Shield demonstrates enterprise-level DDoS protection through complete Doc
 ```
 
 ### 🐳 Local Docker Environment
-- **Aurora Shield Gateway** (Port 8080) - Main protection engine
-- **Protected Web App** (Port 80) - Application being secured  
-- **Load Balancer** (Port 8090) - Traffic distribution
-- **ELK Stack** (Ports 9200, 5601) - Log analysis
-- **Grafana/Prometheus** (Ports 3000, 9091) - Metrics monitoring
-- **Attack Simulator** - Realistic threat testing
 
-## ✨ Features
+| Service | Port | Purpose |
+|---------|------|---------|
+| **Aurora Shield Gateway** | 8080 | Main protection engine & web dashboard |
+| **Protected Web App** | 80 | Application being secured |
+| **Load Balancer** | 8090 | Traffic distribution with UI |
+| **Kibana** | 5601 | Log analysis & visualization |
+| **Grafana** | 3000 | Metrics visualization |
+| **Prometheus** | 9091 | Metrics collection (updated port) |
+| **Elasticsearch** | 9200 | Log storage & search |
+| **Redis** | 6379 | Caching layer |
 
-### 🔍 **Real-Time Detection**
-- **Rule-Based Anomaly Detection**: Monitors traffic patterns and identifies DDoS attacks in real-time
-- **Statistical Analysis**: Reduces false positives using pattern recognition
-- **Multi-Layer Protection**: IP reputation tracking, rate limiting, and behavioral analysis
+---
 
-### 🛡️ **Intelligent Mitigation**
-- **Rate Limiting**: Token bucket algorithm for fair request throttling
-- **IP Reputation System**: Dynamic scoring and automatic blacklisting
-- **Challenge-Response**: Proof-of-work verification for suspicious clients
-- **Adaptive Thresholds**: Adjusts protection levels based on threat severity
-
-### 🔄 **Auto-Recovery**
-- **Automatic Failover**: Seamless switching to backup servers
-- **Auto-Scaling**: Dynamic capacity adjustment based on load
-- **Traffic Redirection**: CDN integration and intelligent routing
-- **Self-Healing**: Automatic recovery from attack conditions
-
-### 📊 **Monitoring & Analytics**
-- **Web Dashboard**: Beautiful, real-time monitoring interface
-- **ELK Integration**: Elasticsearch, Logstash, Kibana for log analysis
-- **Prometheus Metrics**: Time-series metrics for Grafana dashboards
-- **Attack Simulation**: Built-in tools for testing protection mechanisms
-
-### 🌐 **Edge Gateway**
-- **Flask-Based Gateway**: Production-ready HTTP gateway
-- **Nginx/HAProxy Compatible**: Works with existing load balancers
-- **API-First Design**: RESTful API for integration
-
-### ☁️ **Cloud Integration**
-- **Boto3 Cloud Mock**: Simulates AWS operations for testing
-- **Multi-Cloud Ready**: Designed for AWS, Azure, GCP
-- **Containerized**: Docker-ready for easy deployment
-
-## 🚀 Quick Docker Demo
+## 🚀 Quick Start
 
 ### Prerequisites
-- Docker Desktop installed
-- 8GB+ RAM available  
+- Python 3.10+ installed *(for local development)*
+- Docker Desktop installed *(for full simulation)*
+- 8GB+ RAM available
 - Ports 80, 3000, 5601, 8080, 8090, 9091, 9200 free
 
-### Start Complete Environment
+### ⚡ Option 1: Local Installation
+
 ```bash
 # Clone repository
 git clone https://github.com/Anorak001/Aurora-Shield.git
 cd Aurora-Shield
 
-# Start all services (one command!)
-docker-compose up -d
+# Create virtual environment
+python -m venv venv
 
-# Access dashboard
-open http://localhost:8080
-# Login: admin/admin123
-```
-
-### Run Client Simulation
-```bash
-# Automated client simulation
-docker-compose run --rm client
-
-# Or use dashboard buttons for manual testing
-```
-
-## 🎯 Architecture Components
-
-```
-aurora_shield/
-├── core/           # Detection algorithms
-├── mitigation/     # Protection mechanisms  
-├── auto_recovery/  # Self-healing logic
-├── dashboard/      # Web interface
-├── gateway/        # Edge protection
-└── integrations/   # ELK/Prometheus
-
-docker/
-├── Dockerfile              # Aurora Shield container
-├── docker-compose.yml      # Complete environment
-├── client.py     # Client simulator (formerly attack_simulator)
-└── monitoring/             # ELK + Grafana configs
-```
-
-## 📊 Access Points
-
-| Service | Purpose | URL | Credentials |
-|---------|---------|-----|-------------|
-| **Aurora Shield** | Main dashboard | http://localhost:8080 | admin/admin123 |
-| **Protected App** | Secured application | http://localhost:80 | - |
-| **Kibana** | Log analysis | http://localhost:5601 | - |  
-| **Grafana** | Metrics visualization | http://localhost:3000 | admin/admin |
-| **Prometheus** | Metrics collection | http://localhost:9091 | - |
-git clone https://github.com/Anorak001/Aurora-Shield.git
-cd Aurora-Shield
+# Activate (Linux/Mac)
+source venv/bin/activate
+# Activate (Windows)
+venv\Scripts\activate
 
 # Install dependencies
 pip install -r requirements.txt
-
-# Or install as a package
 pip install -e .
-```
 
-### Run the Dashboard
-
-```bash
-# Start Aurora Shield with web dashboard
+# Start the dashboard
 python main.py
 ```
 
-The dashboard will be available at `http://localhost:8080`
+**Access dashboard at:** `http://localhost:8080`
+- **Username:** `admin`
+- **Password:** `admin123`
 
-### Basic Usage
+### 🐳 Option 2: Full Docker Simulation
+
+```bash
+# Clone repository
+git clone https://github.com/Anorak001/Aurora-Shield.git
+cd Aurora-Shield
+
+# Run setup script (recommended)
+# Linux/Mac:
+chmod +x docker/setup.sh && ./docker/setup.sh
+
+# Windows:
+# docker\setup.bat
+
+# Or start manually
+docker-compose up -d
+```
+
+### 📊 Access Points
+
+Once running, all services are available at:
+
+| Service | URL | Credentials |
+|---------|-----|-------------|
+| **Aurora Shield Dashboard** | http://localhost:8080 | admin / admin123 |
+| **Protected Web App** | http://localhost:80 | - |
+| **Load Balancer UI** | http://localhost:8090 | - |
+| **Kibana (Logs)** | http://localhost:5601 | - |
+| **Grafana (Metrics)** | http://localhost:3000 | admin / admin |
+| **Prometheus** | http://localhost:9091 | - |
+
+---
+
+## 🏗️ Architecture
+
+### System Components
+
+```
+Aurora Shield/
+├── aurora_shield/
+│   ├── core/               # Anomaly detection engines (Rule-based + ML)
+│   ├── mitigation/         # Rate limiting, IP reputation, challenges
+│   ├── auto_recovery/      # Failover and auto-scaling
+│   ├── attack_sim/         # Attack simulation tools
+│   ├── dashboard/          # Web dashboard (Flask + Real-time charts)
+│   ├── gateway/            # Edge protection gateway
+│   ├── ml_anomaly_detector.py    # ML anomaly detection (Isolation Forest)
+│   ├── ml_integration_example.py # ML usage examples
+│   └── shield_manager.py   # Main coordinator
+├── docker/                 # Docker configs, scripts & templates
+├── dashboards/             # Kibana & Grafana dashboard exports
+├── examples/               # Python usage examples
+├── tests/                  # Test suite (functional + unit)
+├── main.py                 # Entry point for local development
+└── docker-compose.yml      # Full stack orchestration
+```
+
+---
+
+## 🔍 Features
+
+### 1. Real-Time Detection
+- **Rule-Based Anomaly Detection:** Monitors traffic patterns and identifies DDoS attacks in real-time
+- **ML Anomaly Detection:** Uses Isolation Forest to catch sophisticated low-and-slow attacks
+- **Statistical Analysis:** Reduces false positives using advanced pattern recognition
+- **Multi-Layer Protection:** IP reputation, rate limiting, and behavioral analysis
+
+### 2. Intelligent Mitigation
+- **Rate Limiting:** Token bucket algorithm for fair request throttling
+- **IP Reputation System:** Dynamic scoring and automatic blacklisting
+- **Challenge-Response:** Proof-of-work verification for suspicious clients
+- **Adaptive Thresholds:** Protection adjusts based on threat severity
+
+### 3. Monitoring & Analytics Dashboard
+- **Real-time Metrics:** Live updates of protection status
+- **Attack Visualization:** Visual representation of attacks with severity indicators
+- **IP Management:** View and manage blocked/whitelisted IPs
+- **Integrated Test Cases:** Run functional tests directly from the dashboard
+- **Control Panel:** Manual controls for testing and management
+
+---
+
+## 🧪 Testing
+
+### Running Tests from the Web Dashboard
+
+The web dashboard includes a **Test Cases** page where you can run tests directly:
+
+1. Open the dashboard at `http://localhost:8080`
+2. Navigate to **Test Cases** in the sidebar
+3. Click **Run All Tests** to execute the full suite
+4. Results are displayed in real-time with pass/fail status
+
+### Running Tests via Command Line
+
+```bash
+# Run the traffic flow test
+python test_traffic_flow.py
+
+# Run dashboard tests
+python test_dashboard.py
+
+# Run ML anomaly detection tests
+python test_ml_detector.py
+```
+
+### Attack Simulation
+
+```bash
+# Via web dashboard
+# 1. Log in to http://localhost:8080
+# 2. Go to "Attack Simulation"
+# 3. Select attack type and start
+
+# Via API
+# HTTP Flood
+curl -X POST http://localhost:8080/api/dashboard/simulate \
+  -H "Content-Type: application/json" \
+  -d '{"type": "http_flood"}'
+
+# Distributed Attack
+curl -X POST http://localhost:8080/api/dashboard/simulate \
+  -H "Content-Type: application/json" \
+  -d '{"type": "distributed"}'
+
+# Slowloris
+curl -X POST http://localhost:8080/api/dashboard/simulate \
+  -H "Content-Type: application/json" \
+  -d '{"type": "slowloris"}'
+
+# Docker-based simulation
+docker-compose run --rm client
+```
+
+---
+
+## 🤖 ML Anomaly Detection
+
+Aurora Shield now features an advanced ML-based anomaly detection layer powered by **scikit-learn's Isolation Forest**. This handles attacks that may evade traditional rate-based detection.
+
+### How it works
+- Collects traffic snapshots (requests per minute, unique IPs, payload size, error rate)
+- Trains an Isolation Forest model on normal traffic windows
+- Flags traffic windows with an anomaly score above a configurable threshold
+
+### Configuration
+
+```python
+from aurora_shield.ml_anomaly_detector import TrafficAnomalyDetector
+
+detector = TrafficAnomalyDetector({
+    'contamination': 0.05,      # Expected fraction of anomalies
+    'n_estimators': 100,        # Number of trees in IsolationForest
+    'window_seconds': 10,       # Traffic aggregation window
+    'min_training_samples': 20  # Minimum samples before prediction
+})
+```
+
+---
+
+## 📖 Usage Examples
+
+### Basic Protection
 
 ```python
 from aurora_shield.shield_manager import AuroraShieldManager
-from aurora_shield.config import DEFAULT_CONFIG
+from aurora_shield.config.default_config import DEFAULT_CONFIG
 
-# Initialize Aurora Shield
 shield = AuroraShieldManager(DEFAULT_CONFIG)
 
-# Process a request
 request_data = {
     'ip': '192.168.1.100',
     'timestamp': time.time(),
@@ -154,197 +261,43 @@ request_data = {
 result = shield.process_request(request_data)
 
 if result['allowed']:
-    # Process the request
     print("Request allowed")
 else:
-    # Block the request
     print(f"Request blocked: {result['reason']}")
 ```
 
-## 📖 Documentation
-
-### Project Structure
-
-```
-Aurora-Shield/
-├── aurora_shield/           # Main package
-│   ├── core/               # Anomaly detection engine
-│   ├── mitigation/         # Rate limiting, IP reputation, challenges
-│   ├── auto_recovery/      # Failover and auto-scaling
-│   ├── attack_sim/         # Attack simulation tools
-│   ├── integrations/       # ELK and Prometheus integrations
-│   ├── gateway/            # Flask edge gateway
-│   ├── dashboard/          # Web dashboard
-│   ├── config/             # Configuration
-│   ├── cloud_mock.py       # Boto3 cloud mock
-│   └── shield_manager.py   # Main coordinator
-├── examples/               # Example scripts
-├── dashboards/             # Kibana and Grafana configs
-├── main.py                 # Main entry point
-└── requirements.txt        # Dependencies
-```
-
-### Components
-
-#### 1. Anomaly Detector
-Monitors request patterns and detects anomalies based on configurable thresholds.
-
-```python
-from aurora_shield.core.anomaly_detector import AnomalyDetector
-
-detector = AnomalyDetector({
-    'request_window': 60,      # Time window in seconds
-    'rate_threshold': 100      # Max requests per window
-})
-
-result = detector.check_request('192.168.1.100')
-```
-
-#### 2. Rate Limiter
-Token bucket rate limiting for fair request throttling.
-
-```python
-from aurora_shield.mitigation.rate_limiter import RateLimiter
-
-limiter = RateLimiter({
-    'rate': 10,    # Tokens per second
-    'burst': 20    # Max token capacity
-})
-
-result = limiter.allow_request('192.168.1.100')
-```
-
-#### 3. IP Reputation
-Tracks IP behavior and assigns reputation scores.
-
-```python
-from aurora_shield.mitigation.ip_reputation import IPReputation
-
-reputation = IPReputation()
-
-# Record violations
-reputation.record_violation('10.0.0.1', 'anomaly', severity=20)
-
-# Check reputation
-status = reputation.get_reputation('10.0.0.1')
-```
-
-#### 4. Auto Recovery
-Automatic failover and scaling based on system metrics.
-
-```python
-from aurora_shield.auto_recovery.recovery_manager import RecoveryManager
-
-recovery = RecoveryManager({'max_capacity': 5})
-
-# Assess situation
-assessment = recovery.assess_situation({
-    'cpu_usage': 85,
-    'request_rate': 1500,
-    'error_rate': 0.15
-})
-
-# Execute recovery actions
-for action in assessment['actions']:
-    recovery.execute_recovery(action)
-```
-
-### Examples
-
-Run the included examples to see Aurora Shield in action:
-
-```bash
-# Basic protection example
-python examples/basic_protection.py
-
-# Attack simulation example
-python examples/attack_simulation.py
-```
-
-## 📊 Dashboard Features
-
-The web dashboard provides:
-
-- **Real-time Metrics**: Live updates of protection status
-- **Attack Visualization**: Visual representation of detected attacks
-- **IP Management**: View and manage blocked/whitelisted IPs
-- **Control Panel**: Manual controls for testing and management
-- **Statistics**: Comprehensive system statistics
+---
 
 ## 🔧 Configuration
 
-Configure Aurora Shield by modifying the config dictionary:
+Aurora Shield is configured through a Python dictionary. Key sections:
 
-```python
-config = {
-    'anomaly_detector': {
-        'request_window': 60,
-        'rate_threshold': 100,
-    },
-    'rate_limiter': {
-        'rate': 10,
-        'burst': 20,
-    },
-    'ip_reputation': {
-        'initial_score': 100,
-    },
-    'recovery_manager': {
-        'max_capacity': 5,
-    }
-}
+| Section | Key Options | Description |
+|---------|-------------|-------------|
+| `anomaly_detector` | `request_window`, `rate_threshold` | Rule-based detection |
+| `ml_anomaly_detector` | `contamination`, `n_estimators` | ML detection |
+| `rate_limiter` | `rate`, `burst` | Token bucket rate limiting |
+| `ip_reputation` | `initial_score` | IP scoring system |
+| `recovery_manager` | `max_capacity` | Auto-recovery settings |
 
-shield = AuroraShieldManager(config)
-```
+---
 
-## 📈 Monitoring Integration
+## 📊 Monitoring Integration
 
-### Elasticsearch/Kibana
+### Grafana Dashboard
+- Import `dashboards/grafana_dashboard.json`
+- URL: `http://localhost:3000`
+- Default credentials: `admin` / `admin`
 
-Import the Kibana dashboard:
+### Kibana (ELK Stack)
+- Import `dashboards/kibana_dashboard.json`
+- URL: `http://localhost:5601`
 
-```bash
-# Import dashboard configuration
-curl -X POST "localhost:5601/api/saved_objects/_import" \
-  -H "kbn-xsrf: true" \
-  --form file=@dashboards/kibana_dashboard.json
-```
+### Prometheus Metrics
+- Metrics endpoint: `http://localhost:8080/metrics`
+- Prometheus UI: `http://localhost:9091`
 
-### Prometheus/Grafana
-
-Import the Grafana dashboard:
-
-```bash
-# Import to Grafana
-curl -X POST http://localhost:3000/api/dashboards/db \
-  -H "Content-Type: application/json" \
-  -d @dashboards/grafana_dashboard.json
-```
-
-Metrics are available at: `http://localhost:5000/metrics`
-
-## 🧪 Testing
-
-Aurora Shield includes attack simulation tools for testing:
-
-```python
-from aurora_shield.attack_sim.simulator import AttackSimulator
-
-simulator = AttackSimulator()
-
-# Simulate HTTP flood
-result = simulator.simulate_http_flood(
-    target='example.com',
-    duration=60,
-    requests_per_second=150
-)
-
-# Simulate distributed attack
-result = simulator.simulate_distributed_attack(
-    target='example.com',
-    bot_count=100,
-    duration=60
-)
-```
+---
 
 ## 🤝 Contributing
 
@@ -356,16 +309,18 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 4. Push to the branch (`git push origin feature/AmazingFeature`)
 5. Open a Pull Request
 
+---
+
 ## 📄 License
 
 This project is licensed under the GNU General Public License v3.0 - see the [LICENSE](LICENSE) file for details.
 
 ## 🙏 Acknowledgments
 
-- Built with Flask for web components
-- Uses NumPy for ML calculations
-- Boto3 integration for cloud operations
-- Inspired by modern DDoS protection solutions
+- Built with **Flask** for web dashboard components
+- Uses **scikit-learn** for ML-based anomaly detection
+- **Boto3** integration for cloud operations simulation
+- Inspired by modern enterprise DDoS protection solutions
 
 ## 📞 Support
 
@@ -374,5 +329,3 @@ For issues, questions, or contributions, please open an issue on GitHub.
 ---
 
 **Made with ❤️ by the Aurora Shield Team**
-
-claude --resume e003d46d-be78-4edf-b1ad-17373801bcac
