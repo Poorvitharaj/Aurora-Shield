@@ -356,3 +356,5 @@ For issues, questions, or contributions, please open an issue on GitHub.
 ---
 
 **Made with ❤️ by the Aurora Shield Team**
+
+Updated by Poorvitharaj
